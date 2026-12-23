@@ -20,8 +20,11 @@ function replaced(classes: ClassModule, top: TopChoice): string[] {
   return list;
 }
 
-/** Space kept between Steam's last button and Vitrum's items, and at the screen's edge. */
-export const BAR_GAP = 10;
+/**
+ * Space kept between Steam's last button and Vitrum's items, and at the screen's edge. Steam's buttons are 40px wide
+ * around a 20px icon, so 3px more leaves their icons as far apart as Vitrum's own.
+ */
+export const BAR_GAP = 3;
 export const BAR_EDGE = 16;
 
 /**
@@ -38,13 +41,14 @@ ${searchCss(classes)}`;
   });
 }
 
+/** Around the bar's chosen button: a white ring with a dark edge, so it shows over any picture or game. */
+export const FOCUS_RING = "0 0 0 2px #fff, 0 0 0 3.5px rgba(0, 0, 0, .5), 0 4px 14px rgba(0, 0, 0, .35)";
+
+/** Set on a window whose bar Vitrum draws in the main window instead (Quick Access over a game). */
+export const ELSEWHERE = "data-amv-bar-elsewhere";
+
 /** Set on Steam's main window while the library is open: the only place the game search shows. */
 export const LIBRARY = "data-amv-library";
-
-/** The library: its own page and its tabs and collections (not home, a game's page or Downloads). */
-export function isLibrary(path: string): boolean {
-  return path === "/library" || /^\/library\/(tab|collection|collections)(\/|$)/.test(path);
-}
 
 /**
  * The game search shows only in the library: everywhere else (home, the side menus' bars, a plugin's
@@ -66,6 +70,9 @@ function searchCss(classes: ClassModule): string {
     search && `body:not([${LIBRARY}]) .${classes.Header} ${search} { display: none !important; }`,
     search && `.${classes.Header} ${search} { max-width: min(340px, 40vw) !important; margin-right: auto !important; }`,
     steamItemsCss(classes),
+    // Vitrum draws this bar in the main window (Quick Access over a game): Steam's buttons keep the gamepad's
+    // focus here, unseen, while Vitrum shows the chosen one.
+    `body[${ELSEWHERE}] .${classes.Header} { opacity: 0 !important; }`,
     bell && `${bell} { display: none !important; }`,
     download && `${download} { display: none !important; }`,
     `.${classes.Header}, ${band} { background: transparent !important; box-shadow: none !important; border: none !important; }
@@ -86,8 +93,8 @@ function steamItemsCss(classes: ClassModule): string {
   animation: amv-steam-in .45s cubic-bezier(.34, 1.36, .64, 1) backwards; }
 @keyframes amv-steam-in { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: none; } }
 ${item}::before { content: ""; position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px;
-  border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(.6); background: rgba(255, 255, 255, .18);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); transition: opacity .2s ease, transform .35s cubic-bezier(.34, 1.36, .64, 1); }
+  border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(.6); background: rgba(255, 255, 255, .24);
+  box-shadow: ${FOCUS_RING}; transition: opacity .2s ease, transform .35s cubic-bezier(.34, 1.36, .64, 1); }
 ${item}.amv-nav-focus::before, ${item}.gpfocus::before { opacity: 1; transform: none; }
 ${item} svg { transition: filter .2s ease; }
 ${item}.amv-nav-focus svg, ${item}.gpfocus svg { filter: drop-shadow(0 0 6px rgba(255, 255, 255, .5)); }`;
@@ -122,7 +129,9 @@ export function findPlace(document: Document, top: TopChoice): Place | null {
   for (const classes of headers()) {
     const header = document.querySelector(`.${classes.Header}`);
     const headerRect = header?.getBoundingClientRect();
-    if (!header || !headerRect || headerRect.height <= 0 || headerRect.top < 0) continue;
+    if (!header || !headerRect || headerRect.height <= 0) continue;
+    // Out of view (Steam slides it up). A pixel or two is only Steam's page scrolled under a focused field.
+    if (headerRect.top < -headerRect.height / 2) continue;
     // Steam's bar is only trusted when the items Vitrum replaces are where Vitrum expects them.
     if (!replaced(classes, top).some(selector => document.querySelector(selector))) continue;
     // Over a game the Quick Access window's bar spans only the panel, not the whole window.

@@ -118,8 +118,11 @@ export function useEntries(on: boolean, hideMain: string[], hideQuick: string[])
       [QUICK_ACCESS, document => markQuick(document, quick)],
     ];
     let pending = false;
+    // A look asked for just before Vitrum stops must not hide the entries again after they were given back.
+    let stopped = false;
     const check = () => {
       pending = false;
+      if (stopped) return;
       try {
         skipping = (main.size > 0 || quick.size > 0) && guardFocus();
         for (const [id, place] of places) {
@@ -145,6 +148,7 @@ export function useEntries(on: boolean, hideMain: string[], hideQuick: string[])
     check();
     const timer = setInterval(check, 2000);
     return () => {
+      stopped = true;
       clearInterval(timer);
       for (const [document, observer] of watched) {
         observer.disconnect();

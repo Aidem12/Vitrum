@@ -32,7 +32,10 @@ Decky Loader plugin that restyles Steam Deck Gaming Mode. Owner: Aidem12.
   at the bar's end), styles the bar's buttons when chosen, finds that place, and says when the song
   chip steps aside (search, side menus, options menus, volume, any page but home).
 - `src/barnav.ts`: the top bar with the D-pad, Vitrum's buttons and Steam's own clickable ones (Up from the home row, Left/Right, A, Down/B), following
-  Steam's gamepad events before the focused element gets them.
+  Steam's gamepad events before the focused element gets them, in the main window and both side menus. Steam still
+  focuses the bar buttons Vitrum hides (`display: none` does not stop its navigation, and gives no `focusin`):
+  Vitrum marks its own button for the same thing.
+- `src/paths.ts`: which of Steam's pages a path is. Pressing the library's search goes to `/search/…`.
 - `src/menus.ts`: glass for the STEAM and Quick Access menu windows, and the rounded options menus
   (a game's options, power) in the main window.
 - `src/entries.ts`: hides chosen menu entries (Steam's own keys / tab ids) and makes the gamepad skip
@@ -64,4 +67,4 @@ the real structure and try rules before writing them. Never send Escape/B: it le
 
 ## Checks
 `python3 -m unittest discover -s tests`, `pnpm exec tsc --noEmit`, `pnpm run build`,
-`node --test tests/frontend.test.mjs`, `python3 tools/package.py`.
+`node --test --test-force-exit tests/*.test.mjs`, `python3 tools/package.py`.

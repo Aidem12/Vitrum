@@ -2,6 +2,7 @@ import { useQuickStart } from "./quickstart";
 import { useQuietFriends } from "./friends";
 import { useEffect } from "react";
 import { safety } from "./safety";
+import { FOCUS_RING } from "./native";
 import { useSettings } from "./settings";
 import { ROOT, mainDocument, modules, pick, placeSheet, removeSheet, rule } from "./steam";
 
@@ -145,6 +146,10 @@ export function pagesCss(): string {
       width: auto !important; height: auto !important; backdrop-filter: blur(24px) saturate(1.4); }`),
     rule([pick(search, "SearchBox")], b => `${b} { color: #fff !important; background: transparent !important; } ${b}::placeholder { color: rgba(255, 255, 255, .55) !important; }`),
 
+    // Reached with the D-pad, the search shows it like the bar's buttons do.
+    rule([pick(search, "SearchAndTitleContainer"), pick(search, "SearchFieldBackground")], (c, f) =>
+      `${c}:is(.gpfocuswithin, :focus-within) ${f} { border-color: transparent !important; box-shadow: ${FOCUS_RING} !important; }`),
+
     // The art is also clipped to the rounded shape (clip-path), not only by the rounded corners: while a capsule
     // lifts and grows, Chromium draws it on a layer of its own and the plain rounding no longer cuts its corners.
     // The chosen capsule also gets Steam's shine, a square layer over the art whose corners stuck out of the
@@ -170,7 +175,7 @@ export function pagesCss(): string {
     rule([pick(home, "RecentSection"), pick(focusRing, "FocusRing")], (r, f) => `body:has(${r}) ${f} { display: none !important; }`),
     // Steam's glow under the selected game is clipped by the row and drew a band across the art.
     rule([pick(carousel, "CarouselCapsuleBackgroundGlow")], g => `${g} { display: none !important; }`),
-    rule([pick(capsule, "AppPortraitBanner")], b => `${b} { background: rgba(255, 255, 255, .22) !important; backdrop-filter: blur(12px);
+    rule([pick(capsule, "AppPortraitBanner")], b => `${b} { background: rgba(60, 62, 68, .85) !important;
       box-shadow: none !important; border-radius: 0 0 10px 10px; color: #fff !important; }`),
     // Home, in two parts. The first fills the screen: the selected game's art behind, a smaller row of
     // games low on the screen (as on a console) and the game's name large above it. Going down reaches
