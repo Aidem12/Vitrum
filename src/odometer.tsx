@@ -6,6 +6,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 const DIGITS = Array.from({ length: 20 }, (_, index) => String(index % 10));
 
+// A little longer than the roll itself (.75s, see styles.ts).
+const ROLL_MS = 800;
+
 function Digit({ value }: { value: number }) {
   const [place, setPlace] = useState(value);
   const [moving, setMoving] = useState(false);
@@ -40,26 +43,35 @@ function Digit({ value }: { value: number }) {
  */
 function Word({ text }: { text: string }) {
   const [shown, setShown] = useState([text]);
-  const [width, setWidth] = useState<number>();
+  const box = useRef<HTMLSpanElement>(null);
   const sizer = useRef<HTMLSpanElement>(null);
   const last = useRef(text);
+  const settle = () => {
+    if (box.current) box.current.style.width = "";
+    setShown([last.current]);
+  };
   useLayoutEffect(() => {
-    const measured = sizer.current?.getBoundingClientRect().width;
-    if (measured) setWidth(measured);
     if (text === last.current) return;
+    const element = box.current;
+    // Widths come from the layout (offsetWidth), not from the screen: the bar's items come in scaled down, and a
+    // width measured then stayed too narrow for the word ("mié" lost half its last letter).
+    const from = element?.offsetWidth ?? 0;
     last.current = text;
     setShown(current => [current[current.length - 1], text]);
+    if (!element || !from || !sizer.current) return;
+    element.style.width = `${from}px`;
+    void element.offsetWidth;
+    element.style.width = `${sizer.current.offsetWidth + 1}px`;
+    // At rest the word has no width of its own, so it always fits its text, whatever the font or language.
+    const timer = setTimeout(settle, ROLL_MS);
+    return () => clearTimeout(timer);
   }, [text]);
   const rolling = shown.length > 1;
   return (
-    <span className="amv-odo-word" style={width ? { width: `${width}px` } : undefined}>
+    <span className={rolling ? "amv-odo-word amv-odo-rolling" : "amv-odo-word"} ref={box}>
       <span ref={sizer} className="amv-odo-sizer" aria-hidden="true">{text}</span>
-      <span
-        className={rolling ? "amv-odo-strip amv-odo-moving" : "amv-odo-strip"}
-        style={{ transform: rolling ? "translateY(-50%)" : "none" }}
-        onTransitionEnd={event => { if (event.target === event.currentTarget) setShown([last.current]); }}
-      >
-        {shown.map(word => <span key={word}>{word}</span>)}
+      <span className={rolling ? "amv-odo-strip amv-odo-moving" : "amv-odo-strip"} style={{ transform: rolling ? "translateY(-50%)" : "none" }}>
+        {shown.map((word, index) => <span key={shown.length - index}>{word}</span>)}
       </span>
     </span>
   );

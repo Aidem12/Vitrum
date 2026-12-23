@@ -7,7 +7,7 @@
     "build": "rollup -c",
     "package": "rollup -c && python3 tools/package.py",
     "watch": "rollup -c -w",
-    "test": "pnpm run build && node --test tests/frontend.test.mjs"
+    "test": "pnpm run build && node --test --test-force-exit tests/*.test.mjs"
   },
   "keywords": [
     "decky",

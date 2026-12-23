@@ -1,9 +1,10 @@
 import { Navigation, QuickAccessTab, Router } from "@decky/ui";
 import { CSSProperties, Component, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { NAV_ATTRIBUTE, buttons, useBarNav } from "./barnav";
+import { NAV_ATTRIBUTE, STEAM_BUTTON, buttons, steamButtons, useBarNav } from "./barnav";
 import { createPortal } from "react-dom";
 import { Ink, backgroundAlong, inkFor, shadeFor } from "./contrast";
-import { BAR_EDGE, LIBRARY, Place, TopChoice, chipYieldCss, findPlace, headerCss, isLibrary } from "./native";
+import { BAR_EDGE, ELSEWHERE, LIBRARY, Place, TopChoice, chipYieldCss, findPlace, headerCss } from "./native";
+import { isLibrary } from "./paths";
 import { useSettings } from "./settings";
 import { CSS } from "./styles";
 import { Odometer, RollingText } from "./odometer";
@@ -42,7 +43,7 @@ let gameQuick = SHUT;
 const gameQuickWatchers = new Set<() => void>();
 // Where the bar sits in the main window, from the last time Steam's bar was there (at home it spans the screen).
 let mainPlace: Place = { top: 0, height: 40, right: BAR_EDGE };
-const QUICK_MS = 500;
+const QUICK_MS = 1000;
 
 function setGameQuick(next: GameQuick) {
   if (next.inGame === gameQuick.inGame && next.open === gameQuick.open) return;
@@ -240,9 +241,9 @@ function WavesChip({ now, toggle }: { now: NowPlaying; toggle: () => void }) {
     if (!element) return;
     // Waves may send the title and the artist one after the other: a change in the middle of a resize
     // goes on from the width the widget has at that moment.
-    const from = element.style.width ? element.getBoundingClientRect().width : width.current;
+    const from = element.style.width ? element.offsetWidth : width.current;
     element.style.width = "";
-    const to = element.getBoundingClientRect().width;
+    const to = element.offsetWidth;
     width.current = to;
     if (!from || Math.abs(from - to) < 1) return;
     element.style.width = `${from}px`;
@@ -380,16 +381,24 @@ function openNotifications() {
   try { Navigation.OpenQuickAccessMenu(QuickAccessTab.Notifications); } catch { /* Steam without it */ }
 }
 
+/** The windows Steam's own bar can be in: `document`, or a side menu's while Vitrum draws that one's elsewhere. */
+function steamBars(document: Document): Document[] {
+  const quick = windowDocument(QUICK_ACCESS);
+  return quick && quick !== document ? [document, quick] : [document];
+}
+
 /**
  * Presses Steam's own (hidden) bar button `name`, so Vitrum's copy does exactly what Steam's does: Wi-Fi opens
  * the Internet settings, the download opens Downloads. False when Steam's button is not there.
  */
 function pressSteam(document: Document, name: string): boolean {
   try {
-    for (const classes of modules("Header", "HeaderItem", name)) {
-      const inner = document.querySelector(`.${classes.Header} .${classes[name]}`);
-      const button = inner?.closest(`.${classes.HeaderItem}`) as HTMLElement | null;
-      if (button) { button.click(); return true; }
+    for (const window of steamBars(document)) {
+      for (const classes of modules("Header", "HeaderItem", name)) {
+        const inner = window.querySelector(`.${classes.Header} .${classes[name]}`);
+        const button = inner?.closest(`.${classes.HeaderItem}`) as HTMLElement | null;
+        if (button) { button.click(); return true; }
+      }
     }
   } catch { /* Steam changed */ }
   return false;
@@ -402,9 +411,11 @@ let lastAvatar = "";
 /** The profile picture in Steam's (hidden) bar: the picture alone, without the frame around it. */
 function readAvatar(document: Document): string {
   try {
-    for (const classes of modules("Header", "CurrentUserAvatar")) {
-      const picture = document.querySelector(`.${classes.Header} .${classes.CurrentUserAvatar} img.avatar`) as HTMLImageElement | null;
-      if (picture?.src) return (lastAvatar = picture.src);
+    for (const window of steamBars(document)) {
+      for (const classes of modules("Header", "CurrentUserAvatar")) {
+        const picture = window.querySelector(`.${classes.Header} .${classes.CurrentUserAvatar} img.avatar`) as HTMLImageElement | null;
+        if (picture?.src) return (lastAvatar = picture.src);
+      }
     }
   } catch { /* Steam changed */ }
   return lastAvatar;
@@ -415,14 +426,42 @@ function openDownloads(document: Document) {
   try { Navigation.Navigate("/library/downloads"); } catch { /* Steam without it */ }
 }
 
+/** Pictures of the buttons Steam adds to Quick Access's bar over a game (see SteamItems). */
+function readSteamItems(): string[] {
+  try {
+    const quick = windowDocument(QUICK_ACCESS);
+    return quick ? steamButtons(quick).map(button => button.innerHTML) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Steam's own buttons (system update, SD card, voice chat…) while Vitrum draws Quick Access's bar in the main
+ * window. Steam draws them in Quick Access's window, over the same corner, where they landed on top of Vitrum's
+ * battery. Here they are part of Vitrum's row, so they get their own room; pressed, they press Steam's.
+ */
+function SteamItems({ on }: { on: boolean }) {
+  const items = useWatch(on, readSteamItems, NONE);
+  const press = (index: number) => {
+    try {
+      const quick = windowDocument(QUICK_ACCESS);
+      if (quick) steamButtons(quick)[index]?.click();
+    } catch { /* closed meanwhile */ }
+  };
+  return <>{items.map((picture, index) => <button key={index} className="amv-item amv-press amv-steam" {...{ [NAV_ATTRIBUTE]: STEAM_BUTTON + index }}
+    onClick={() => press(index)} aria-label="Steam" dangerouslySetInnerHTML={{ __html: picture }} />)}</>;
+}
+const NONE: string[] = [];
+
 const RING = 2 * Math.PI * 11;
 
 /** The downloading game's icon inside a ring that fills with the progress; pressed, it opens Downloads. */
 function DownloadItem({ download, onClick }: { download: Download; onClick: () => void }) {
-  return <button className={`amv-item amv-press amv-download ${download.paused ? "amv-paused" : ""}`} {...{ [NAV_ATTRIBUTE]: "" }}
+  return <button className={`amv-item amv-press amv-download ${download.paused ? "amv-paused" : ""}`} {...{ [NAV_ATTRIBUTE]: "download" }}
     onClick={onClick} aria-label={`${download.percent}%`}>
     <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-      <circle cx="13" cy="13" r="11" fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="2" />
+      <circle cx="13" cy="13" r="11" fill="none" stroke="currentColor" opacity=".22" strokeWidth="2" />
       <circle className="amv-download-progress" cx="13" cy="13" r="11" fill="none" stroke="currentColor" strokeWidth="2"
         strokeLinecap="round" strokeDasharray={RING} strokeDashoffset={RING * (1 - download.percent / 100)} transform="rotate(-90 13 13)" />
     </svg>
@@ -447,7 +486,7 @@ function WifiIcon() {
 
 const SLOT_IN = { duration: 420, easing: "cubic-bezier(.34, 1.36, .64, 1)" };
 const SLOT_OUT = { duration: 300, easing: "cubic-bezier(.4, 0, .2, 1)" };
-const BAR_SPACING = 18;
+const BAR_SPACING = 8;
 
 /**
  * An item of the bar that comes and goes (the download, the open game, the bell, Wi-Fi). It opens its room
@@ -477,7 +516,7 @@ function Slot({ show, children }: { show: boolean; children: ReactNode }) {
 // The bar's items move closer (and then leave the date out) only when they do not fit: over a game Quick
 // Access shows just 348px of its bar.
 const TIGHTER = ["", "amv-tight", "amv-tight amv-tighter"];
-const FIT_MS = 500;
+const FIT_MS = 1000;
 
 function Bar({ document, main, quick }: { document: Document; main: boolean; quick: boolean }) {
   const settings = useSettings();
@@ -503,7 +542,7 @@ function Bar({ document, main, quick }: { document: Document; main: boolean; qui
     const fit = () => {
       const element = bar.current;
       const width = document.defaultView?.innerWidth ?? 0;
-      if (!element || !place || !width) return;
+      if (!element || !place || !width || document.visibilityState === "hidden") return;
       if (element.scrollWidth > width - place.right + 1) setTight(level => Math.min(TIGHTER.length - 1, level + 1));
     };
     fit();
@@ -519,6 +558,13 @@ function Bar({ document, main, quick }: { document: Document; main: boolean; qui
     if (element) { setBarWidth(document, element.offsetWidth); observer?.observe(element); }
     return () => observer?.disconnect();
   });
+  // While this window draws Quick Access's bar, Steam's own stays unseen there (it still takes the gamepad).
+  const drawsQuick = main && game.open && !!place && !place.leaving;
+  useEffect(() => {
+    const body = drawsQuick ? windowDocument(QUICK_ACCESS)?.body : null;
+    body?.setAttribute(ELSEWHERE, "");
+    return () => { try { body?.removeAttribute(ELSEWHERE); } catch { /* window gone */ } };
+  }, [drawsQuick]);
   // Over a game the main window draws Quick Access's bar (see gameQuick).
   if (!place || (quick && game.inGame)) return null;
 
@@ -544,20 +590,21 @@ function Bar({ document, main, quick }: { document: Document; main: boolean; qui
     <div className={`amv-bar ${dark ? "amv-ink-dark" : ""} ${TIGHTER[tight]} ${place.leaving ? "amv-bar-out" : ""}`} ref={bar}
       style={{ ...style, right: place.right }}>
       <span className="amv-shade" aria-hidden="true" />
+      <SteamItems on={drawsQuick} />
       <Slot show={!!download}>
         {download && <DownloadItem download={download} onClick={() => openDownloads(document)} />}
       </Slot>
       <GameIcons apps={running} show={top.game} />
       <Slot show={unseen > 0}>
-        <button className="amv-item amv-press amv-bell" {...{ [NAV_ATTRIBUTE]: "" }}
+        <button className="amv-item amv-press amv-bell" {...{ [NAV_ATTRIBUTE]: "bell" }}
           onClick={openNotifications} aria-label={String(unseen)}><BellIcon /><i className="amv-dot" /></button>
       </Slot>
       <Slot show={top.wifi && online}>
-        <button className="amv-item amv-press amv-wifi" {...{ [NAV_ATTRIBUTE]: "" }}
+        <button className="amv-item amv-press amv-wifi" {...{ [NAV_ATTRIBUTE]: "wifi" }}
           onClick={() => pressSteam(document, "WirelessIcon")} aria-label="Wi-Fi"><WifiIcon /></button>
       </Slot>
       {top.battery && battery && <button className={`amv-item amv-battery ${low ? "amv-low" : ""} ${battery.charging ? "amv-charging" : ""}`}
-        {...{ [NAV_ATTRIBUTE]: "" }} onClick={tapBattery} aria-label={`${Math.round(battery.level * 100)}%`}>
+        {...{ [NAV_ATTRIBUTE]: "battery" }} onClick={tapBattery} aria-label={`${Math.round(battery.level * 100)}%`}>
         {((settings.battery_percent && !inside) || remaining) && <span key={remaining ? "time" : "level"} className="amv-swap">
           {remaining ? formatRemaining(battery.seconds) : `${Math.round(battery.level * 100)}%`}
         </span>}
@@ -569,7 +616,7 @@ function Bar({ document, main, quick }: { document: Document; main: boolean; qui
         {top.clock && <Odometer text={formatClock(now)} />}
       </span>}
       <Slot show={top.avatar && !!avatar}>
-        <button className="amv-item amv-press amv-avatar" {...{ [NAV_ATTRIBUTE]: "" }}
+        <button className="amv-item amv-press amv-avatar" {...{ [NAV_ATTRIBUTE]: "avatar" }}
           onClick={() => pressSteam(document, "CurrentUserAvatar")} aria-label="Profile"><img src={avatar} alt="" /></button>
       </Slot>
     </div>
@@ -588,15 +635,17 @@ class Guard extends Component<{ document: Document; children: ReactNode }, { bro
 }
 
 const WINDOWS_MS = 2000;
-const RELAY_MS = 500;
+const RELAY_MS = 1000;
 
 /**
  * The STEAM menu's window covers the whole screen, Steam's bar included, so a touch on the bar's buttons
  * (drawn in the main window, under the menu) reached the menu instead. Over the bar's buttons the menu's
  * window gets a clear strip that hands each touch to the button under it in the main window (both windows
  * cover the screen from the same corner). Elsewhere the menu takes touches as before.
+ *
+ * Quick Access over a game is the same, except that its window starts at the panel's edge: `shift` says where.
  */
-function Relay({ from, into }: { from: Document; into: Document }) {
+function Relay({ from, into, shift = () => 0 }: { from: Document; into: Document; shift?: (from: Document) => number }) {
   const [span, setSpan] = useState<{ left: number; bottom: number } | null>(null);
   useEffect(() => {
     let last = "";
@@ -604,7 +653,7 @@ function Relay({ from, into }: { from: Document; into: Document }) {
       try {
         const rects = into.visibilityState === "visible" ? buttons(from).map(button => button.getBoundingClientRect()) : [];
         const next = rects.length
-          ? { left: Math.max(0, Math.floor(Math.min(...rects.map(rect => rect.left))) - 6), bottom: Math.ceil(Math.max(...rects.map(rect => rect.bottom))) + 4 }
+          ? { left: Math.max(0, Math.floor(Math.min(...rects.map(rect => rect.left)) - shift(from)) - 6), bottom: Math.ceil(Math.max(...rects.map(rect => rect.bottom))) + 4 }
           : null;
         const key = JSON.stringify(next);
         if (key !== last) { last = key; setSpan(next); }
@@ -622,15 +671,22 @@ function Relay({ from, into }: { from: Document; into: Document }) {
   const press = (event: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void }) => {
     event.preventDefault();
     event.stopPropagation();
+    const x = event.clientX + shift(from);
     const hit = buttons(from).find(button => {
       const rect = button.getBoundingClientRect();
-      return event.clientX >= rect.left - 4 && event.clientX <= rect.right + 4 && event.clientY >= rect.top - 6 && event.clientY <= rect.bottom + 6;
+      return x >= rect.left - 4 && x <= rect.right + 4 && event.clientY >= rect.top - 6 && event.clientY <= rect.bottom + 6;
     });
     hit?.click();
   };
   const hold = (event: { stopPropagation(): void }) => event.stopPropagation();
   return <div className="amv-relay" style={{ position: "fixed", top: 0, left: span.left, right: 0, height: span.bottom, zIndex: 2147483647 }}
     onClick={press} onPointerDown={hold} onMouseDown={hold} />;
+}
+
+/** Where Quick Access's window starts in the main one: at the empty placeholder Steam keeps for it. */
+function quickLeft(main: Document): number {
+  const placeholder = pick(modules("ViewPlaceholder", "QuickAccessMenu"), "ViewPlaceholder");
+  return (placeholder && main.querySelector(placeholder)?.getBoundingClientRect().left) || 0;
 }
 
 /** Marks Steam's main window while the library is open, the moment the page changes. */
@@ -685,12 +741,13 @@ export function TopBar() {
   return <>
     {main && <BarHost document={main} main={true} />}
     {menu && menu !== main && <BarHost document={menu} main={false} relay={main} />}
-    {quick && quick !== main && quick !== menu && <BarHost document={quick} main={false} quick={true} />}
+    {quick && quick !== main && quick !== menu && <BarHost document={quick} main={false} quick={true} relay={main} />}
   </>;
 }
 
 function BarHost({ document, main, relay, quick = false }: { document: Document; main: boolean; relay?: Document | null; quick?: boolean }) {
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const game = useGameQuick();
   useEffect(() => {
     if (!document?.body) return;
     placeSheet(document, "bar", CSS + chipYieldCss());
@@ -708,6 +765,6 @@ function BarHost({ document, main, relay, quick = false }: { document: Document;
   if (!host) return null;
   return createPortal(<Guard document={document}>
     <Bar document={document} main={main} quick={quick} />
-    {relay && <Relay from={relay} into={document} />}
+    {relay && (quick ? game.open && <Relay from={relay} into={document} shift={quickLeft} /> : <Relay from={relay} into={document} />)}
   </Guard>, host);
 }

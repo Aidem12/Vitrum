@@ -54,9 +54,11 @@ export const safety = {
   anyOff() { return off.size > 0; },
   useOff(feature: Feature): boolean {
     const [, setTick] = useState(0);
+    const drawn = off.has(feature);
     useEffect(() => {
       const listener = () => setTick(tick => tick + 1);
       listeners.add(listener);
+      if (off.has(feature) !== drawn) listener();
       return () => { listeners.delete(listener); };
     }, []);
     return off.has(feature);

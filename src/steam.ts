@@ -21,7 +21,8 @@ import { KNOWN } from "./known";
 // rule is written once per matching module.
 
 export const ROOT = "data-amv-root";
-const MARKS = ["data-amv-entry", "data-amv-hidden", "data-amv-logo", "data-amv-running", "data-amv-motion", "data-amv-library", "data-amv-volume-ink"];
+const MARKS = ["data-amv-entry", "data-amv-hidden", "data-amv-logo", "data-amv-running", "data-amv-ingame", "data-amv-motion", "data-amv-library",
+  "data-amv-volume-ink", "data-amv-bar-elsewhere"];
 
 export type ClassModule = Record<string, string>;
 
@@ -64,10 +65,18 @@ function everyModule(): ClassModule[] {
   return pool;
 }
 
-/** Every Steam style module that has all of `keys`. */
+const found = new Map<string, ClassModule[]>();
+
+/** Every Steam style module that has all of `keys` (looked up once: the modules do not change while Steam runs). */
 export function modules(...keys: string[]): ClassModule[] {
   try {
-    return everyModule().filter(module => keys.every(key => typeof module[key] === "string"));
+    const id = keys.join();
+    const known = found.get(id);
+    if (known) return known;
+    const all = everyModule();
+    const list = all.filter(module => keys.every(key => typeof module[key] === "string"));
+    if (all.length) found.set(id, list);
+    return list;
   } catch {
     return [];
   }

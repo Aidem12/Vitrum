@@ -163,6 +163,21 @@ ${bar} + * { background: ${GAME_TINT} !important; border-radius: 24px !important
   overflow: hidden !important; }`;
 }
 
+/** Over a game, the on-screen keyboard's button at the foot of the tabs: a soft glass tile instead of Steam's square.
+ *  Steam pads only its top (6 px) and lets a full column squash it, which left the icon low in the tile. */
+function keyboardCss(c: Record<string, string>): string {
+  const key = `.${c.QuickAccessMenu} .${c.KeyboardButton}`;
+  return `${key} { background: rgba(255, 255, 255, .1) !important; border: none !important; outline: none !important; border-radius: 13px !important;
+  box-shadow: inset 0 0 0 1px ${LINE} !important; color: rgba(255, 255, 255, .7) !important; box-sizing: border-box !important;
+  display: flex !important; align-items: center; justify-content: center; overflow: hidden;
+  flex: 0 0 34px !important; height: 34px !important; padding: 0 !important; margin: 4px 0 3px -1px !important;
+  transition: background .2s ease, color .2s ease, box-shadow .2s ease, transform .3s ${SPRING}; }
+${key} svg { width: 24px !important; height: 24px !important; margin: 0 !important; }
+${key}.gpfocus, ${key}:hover { background: rgba(255, 255, 255, .24) !important; color: #fff !important; }
+${key}.gpfocus { box-shadow: inset 0 0 0 2px #fff !important; }
+${key}:active { transform: scale(.94); }`;
+}
+
 export function quickAccessCss(): string {
   const css = rules(modules("QuickAccessMenu", "Tab", "Selected", "Title"), c => `
 .${c.QuickAccessMenu} { ${QUICK_GLASS} ${CARD} overflow: hidden !important; ${SHADOW} }
@@ -175,6 +190,7 @@ body:not(:has(.${c.Open})) .${c.QuickAccessMenu} { animation: amv-panel-out-righ
 body > [${ROOT}] { transition: opacity .22s ease; }
 body:not(:has(.${c.Open})) > [${ROOT}] { opacity: 0; }` : ""}
 ${c.HeaderContainer ? gameQuickCss(c) : ""}
+${c.KeyboardButton ? keyboardCss(c) : ""}
 ${c.Tabs ? `.${c.Tabs} { background: transparent !important; } .${c.Tabs}::after { display: none !important; }` : ""}
 .${c.Tab}, .${c.Tab}.${c.Selected}, .${c.Tab}.gpfocus { background: transparent !important; box-shadow: none !important; }
 .${c.Tab} { color: rgba(255, 255, 255, .55) !important; ${MOVE} }
@@ -334,7 +350,9 @@ ${item} svg { opacity: .8; }
 ${item}.${c.Active} { background: rgba(255, 255, 255, .1) !important; color: #fff !important;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12) !important; }
 ${item}.gpfocus, ${item}:focus { background: #fff !important; color: #0a0a0c !important; transform: scale(1.02); }
-${item}.gpfocus svg { opacity: 1; }
+${item}.gpfocus svg, ${item}:focus svg { opacity: 1; color: #0a0a0c !important; }
+/* Some of Steam's icons are drawn in white outright: on the white pill they vanished. */
+${item}:is(.gpfocus, :focus) svg :is([fill="white" i], [fill="#fff" i], [fill="#ffffff" i]) { fill: #0a0a0c !important; }
 ${separator ? `${dialog} .${separator} { background: rgba(255, 255, 255, .08) !important; height: 1px !important; margin-left: 24px !important;
   margin-right: 24px !important; }` : ""}
 ${dialog} .SettingsDialogSubHeader { color: rgba(255, 255, 255, .55) !important; font-weight: 600 !important; letter-spacing: .02em; }
@@ -378,7 +396,8 @@ function gameBackdropCss(): string {
  * Steam's volume popup: no box, only its icon and a line, low in the middle of the screen, where it rises in
  * and sinks away. A soft shadow keeps both readable; over a bright part of Steam's screen (see
  * useVolumeInk) they turn near-black. (The popup Steam floats in other places, marked Floating, keeps its
- * look.)
+ * look.) Away, it must stay inside the screen: 2px below the edge were enough for Steam to scroll the whole
+ * interface up when a field took the focus, and nothing scrolled it back.
  */
 const VOLUME_WIDTH = 320;
 const VOLUME_BOTTOM = 26;
@@ -392,7 +411,7 @@ function volumeCss(): string {
     return `${popin} { top: auto !important; bottom: ${VOLUME_BOTTOM}px !important; left: calc(50% - ${VOLUME_WIDTH / 2}px) !important;
   width: ${VOLUME_WIDTH}px !important; background: transparent !important; box-shadow: none !important; border-radius: 0 !important;
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .7)); transition: transform .4s ${GLIDE}, opacity .3s ease, filter .6s ease !important; }
-${popin}.${v.VolumePopinHidden} { transform: translateY(28px) !important; opacity: 0 !important; }
+${popin}.${v.VolumePopinHidden} { transform: translateY(${VOLUME_BOTTOM - 4}px) !important; opacity: 0 !important; }
 ${popin} svg { color: #fff !important; fill: #fff; transition: color .6s ease, fill .6s ease; }
 ${dark} { filter: drop-shadow(0 1px 3px rgba(255, 255, 255, .5)); }
 ${dark} svg { color: #101114 !important; fill: #101114; }
@@ -403,7 +422,7 @@ body ${dark} ${track} { --left-track-color: #101114; background-color: rgba(0, 0
   });
 }
 
-const VOLUME_LOOK_MS = 800;
+const VOLUME_LOOK_MS = 1000;
 
 /**
  * Reads what Steam's screen shows where the volume popup appears and marks the main window when it is
@@ -417,7 +436,7 @@ function useVolumeInk(on: boolean) {
     let marked: Document | null = null;
     const look = () => {
       const document = mainDocument();
-      if (!document?.body) return;
+      if (!document?.body || gameInFront()) return;
       marked = document;
       const width = document.defaultView?.innerWidth ?? 0;
       const height = document.defaultView?.innerHeight ?? 0;

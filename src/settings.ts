@@ -81,9 +81,12 @@ export async function updateSettings(changes: SettingsChanges) {
 
 export function useSettings(): Settings {
   const [, setTick] = useState(0);
+  const drawn = current;
   useEffect(() => {
     const listener = () => setTick(tick => tick + 1);
     listeners.add(listener);
+    // The saved settings can arrive after the first drawing and before this: without this look they were missed.
+    if (current !== drawn) listener();
     return () => { listeners.delete(listener); };
   }, []);
   return current;
