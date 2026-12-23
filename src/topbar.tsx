@@ -1,17 +1,20 @@
 import { Navigation, QuickAccessTab, Router } from "@decky/ui";
-import { CSSProperties, Component, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NAV_ATTRIBUTE, STEAM_BUTTON, buttons, steamButtons, useBarNav } from "./barnav";
 import { createPortal } from "react-dom";
+import { afterFrame, everyCalm } from "./calm";
 import { Ink, backgroundAlong, inkFor, shadeFor } from "./contrast";
-import { BAR_EDGE, ELSEWHERE, LIBRARY, Place, TopChoice, chipYieldCss, findPlace, headerCss } from "./native";
+import { BAR_EDGE, ELSEWHERE, LIBRARY, Place, TopChoice, chipYieldCss, findPlace, headerCss, setRoom } from "./native";
 import { isLibrary } from "./paths";
 import { useSettings } from "./settings";
 import { CSS } from "./styles";
 import { Odometer, RollingText } from "./odometer";
 import { LOW_BATTERY, formatClock, formatDate, formatRemaining, useBattery, useClock, useOnline } from "./system";
-import { safety } from "./safety";
-import { MAIN_MENU, QUICK_ACCESS, ROOT, mainDocument, modules, pick, placeSheet, removeSheet, windowDocument } from "./steam";
+import { Guard, safety } from "./safety";
+import { SETTLED, SETTLE_MS, Slot } from "./slot";
+import { MAIN_MENU, QUICK_ACCESS, ROOT, flag, mainDocument, modules, pick, placeSheet, removeSheet, windowDocument } from "./steam";
 import { NowPlaying, useWaves } from "./waves";
+import { followPath, gameInFront } from "./where";
 import { forgetGameBlur, setGameBlur } from "./blur";
 
 const LOOK_MS = 1000;
@@ -51,15 +54,6 @@ function setGameQuick(next: GameQuick) {
   for (const watcher of [...gameQuickWatchers]) watcher();
 }
 
-function inGame(): boolean {
-  try {
-    const store = Router as unknown as { WindowStore?: { GamepadUIMainWindowInstance?: { m_history?: { location?: { pathname?: string } } } } };
-    return !!store.WindowStore?.GamepadUIMainWindowInstance?.m_history?.location?.pathname?.startsWith("/apprunning");
-  } catch {
-    return false;
-  }
-}
-
 function useGameQuick(): GameQuick {
   const [state, setState] = useState(gameQuick);
   useEffect(() => {
@@ -79,7 +73,7 @@ function useGameQuickWatch(quick: Document | null, on: boolean) {
     let frame = 0;
     const look = () => {
       try {
-        const game = inGame();
+        const game = gameInFront();
         const open = pick(modules("QuickAccessMenu", "Open"), "Open");
         setGameQuick({ inGame: game, open: game && !!open && !!quick.querySelector(open) });
       } catch {
@@ -131,7 +125,7 @@ function useStatusPlace(document: Document, top: TopChoice, autoContrast: boolea
     let last = "";
     const room = () => headerCss(choice, barWidths.get(document) ?? 0);
     widthWatchers.set(document, () => {
-      try { if (last) placeSheet(document, HIDE_KEY, room()); } catch { /* the next look puts it right */ }
+      try { if (last) setRoom(document, barWidths.get(document) ?? 0); } catch { /* the next look puts it right */ }
     });
     // While Steam's bar is not there (over a game, until a side menu opens) the window is watched, so Vitrum's
     // items take their place the moment it appears. The rule that hides Steam's own items stays in place
@@ -161,6 +155,7 @@ function useStatusPlace(document: Document, top: TopChoice, autoContrast: boolea
           return;
         }
         placeSheet(document, HIDE_KEY, css);
+        setRoom(document, barWidths.get(document) ?? 0);
         const steam = findPlace(document, choice);
         watch(!steam);
         if (steam && main) mainPlace = steam;
@@ -191,16 +186,17 @@ function useStatusPlace(document: Document, top: TopChoice, autoContrast: boolea
       }
     };
     look();
-    const timer = setInterval(look, LOOK_MS);
+    const rest = everyCalm(document, LOOK_MS, look);
     if (main) gameQuickWatchers.add(look);
     return () => {
       gameQuickWatchers.delete(look);
-      clearInterval(timer);
+      rest();
       clearTimeout(leaving);
       watch(false);
       if (frame) view?.cancelAnimationFrame(frame);
       widthWatchers.delete(document);
       removeSheet(document, HIDE_KEY);
+      try { setRoom(document, null); } catch { /* window gone */ }
     };
   }, [document, clock, battery, wifi, avatar, autoContrast, main]);
   return place;
@@ -256,7 +252,7 @@ function WavesChip({ now, toggle }: { now: NowPlaying; toggle: () => void }) {
     {now.cover ? <img src={now.cover} alt="" /> : <span className="amv-chip-art" />}
     <span className="amv-chip-title">{now.title}</span>
     {now.artist && <span className="amv-chip-artist">{now.artist}</span>}
-    <span className={`amv-chip-state ${now.playing ? "amv-playing" : ""}`} aria-hidden="true"><b /></span>
+    <span className={`amv-chip-state ${now.playing ? "amv-playing" : ""}`} aria-hidden="true"><b /><i /><i /><i /></span>
   </button>;
 }
 
@@ -449,8 +445,13 @@ function SteamItems({ on }: { on: boolean }) {
       if (quick) steamButtons(quick)[index]?.click();
     } catch { /* closed meanwhile */ }
   };
-  return <>{items.map((picture, index) => <button key={index} className="amv-item amv-press amv-steam" {...{ [NAV_ATTRIBUTE]: STEAM_BUTTON + index }}
-    onClick={() => press(index)} aria-label="Steam" dangerouslySetInnerHTML={{ __html: picture }} />)}</>;
+  // As many places as there have been, so one that goes closes its room like the rest.
+  const places = useRef(0);
+  places.current = Math.max(places.current, items.length);
+  return <>{Array.from({ length: places.current }, (_, index) => <Slot key={index} show={index < items.length}>
+    <button className="amv-item amv-press amv-steam" {...{ [NAV_ATTRIBUTE]: STEAM_BUTTON + index }}
+      onClick={() => press(index)} aria-label="Steam" dangerouslySetInnerHTML={{ __html: items[index] ?? "" }} />
+  </Slot>)}</>;
 }
 const NONE: string[] = [];
 
@@ -482,35 +483,6 @@ function WifiIcon() {
     <path d="M3 9.5a14 14 0 0 1 18 0" /><path d="M6.5 13a9 9 0 0 1 11 0" /><path d="M10 16.5a4 4 0 0 1 4 0" />
     <circle cx="12" cy="19.5" r="1" fill="currentColor" />
   </svg>;
-}
-
-const SLOT_IN = { duration: 420, easing: "cubic-bezier(.34, 1.36, .64, 1)" };
-const SLOT_OUT = { duration: 300, easing: "cubic-bezier(.4, 0, .2, 1)" };
-const BAR_SPACING = 8;
-
-/**
- * An item of the bar that comes and goes (the download, the open game, the bell, Wi-Fi). It opens its room
- * as it appears and closes it as it leaves, so the items beside it glide over instead of jumping; it
- * fades and scales at the same time. Leaving, it keeps showing what it last showed until it is gone.
- */
-function Slot({ show, children }: { show: boolean; children: ReactNode }) {
-  const [present, setPresent] = useState(show);
-  const shown = useRef<ReactNode>(children);
-  const element = useRef<HTMLSpanElement | null>(null);
-  if (show) shown.current = children;
-  useEffect(() => { if (show) setPresent(true); }, [show]);
-  useLayoutEffect(() => {
-    const slot = element.current;
-    if (!slot?.animate) { if (!show) setPresent(false); return; }
-    const width = `${slot.scrollWidth}px`;
-    const open = { width, marginRight: "0px", opacity: 1, transform: "none" };
-    const closed = { width: "0px", marginRight: `-${BAR_SPACING}px`, opacity: 0, transform: "scale(.5)" };
-    const animation = show ? slot.animate([closed, open], SLOT_IN) : slot.animate([open, closed], { ...SLOT_OUT, fill: "forwards" });
-    if (!show) animation.onfinish = () => setPresent(false);
-    return () => animation.cancel();
-  }, [show]);
-  if (!show && !present) return null;
-  return <span ref={element} className={`amv-slot ${show ? "" : "amv-leaving"}`}>{shown.current}</span>;
 }
 
 // The bar's items move closer (and then leave the date out) only when they do not fit: over a game Quick
@@ -545,19 +517,30 @@ function Bar({ document, main, quick }: { document: Document; main: boolean; qui
       if (!element || !place || !width || document.visibilityState === "hidden") return;
       if (element.scrollWidth > width - place.right + 1) setTight(level => Math.min(TIGHTER.length - 1, level + 1));
     };
-    fit();
-    const timer = setInterval(fit, FIT_MS);
-    return () => clearInterval(timer);
+    const first = afterFrame(document, fit);
+    const rest = everyCalm(document, FIT_MS, fit);
+    return () => { first(); rest(); };
   }, [fitKey, tight, !!place]);
   useEffect(() => () => clearTimeout(remainingTimer.current), []);
-  // Steam's bar keeps room for Vitrum's items as wide as they are now (read each second with the place).
+  // From here on, what comes or goes does so on its own (see slot.tsx).
+  const drawn = !!place && !(quick && game.inGame);
   useEffect(() => {
+    const timer = setTimeout(() => bar.current?.setAttribute(SETTLED, ""), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [drawn]);
+  // Steam's bar keeps room for Vitrum's items as wide as they are now (read each second with the place).
+  // The observer is the bar's own window's: one from the window Vitrum runs in tells it frames later, and Steam's
+  // buttons (the system update…) lagged behind Vitrum's icons and were drawn over them.
+  useLayoutEffect(() => {
     const element = bar.current;
-    const observer = element && typeof ResizeObserver !== "undefined"
-      ? new ResizeObserver(() => setBarWidth(document, element.offsetWidth)) : null;
-    if (element) { setBarWidth(document, element.offsetWidth); observer?.observe(element); }
+    if (!element) return;
+    const measure = () => setBarWidth(document, element.offsetWidth);
+    const Observer = (document.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver;
+    const observer = Observer ? new Observer(measure) : null;
+    measure();
+    observer?.observe(element);
     return () => observer?.disconnect();
-  });
+  }, [drawn]);
   // While this window draws Quick Access's bar, Steam's own stays unseen there (it still takes the gamepad).
   const drawsQuick = main && game.open && !!place && !place.leaving;
   useEffect(() => {
@@ -623,17 +606,6 @@ function Bar({ document, main, quick }: { document: Document; main: boolean; qui
   </>;
 }
 
-/** A failure while drawing puts Steam's own bar back instead of breaking the screen. */
-class Guard extends Component<{ document: Document; children: ReactNode }, { broken: boolean }> {
-  state = { broken: false };
-  static getDerivedStateFromError() { return { broken: true }; }
-  componentDidCatch(error: unknown) {
-    removeSheet(this.props.document, HIDE_KEY);
-    safety.failed("topbar", error);
-  }
-  render() { return this.state.broken ? null : this.props.children; }
-}
-
 const WINDOWS_MS = 2000;
 const RELAY_MS = 1000;
 
@@ -660,10 +632,10 @@ function Relay({ from, into, shift = () => 0 }: { from: Document; into: Document
       } catch { /* a window closed meanwhile */ }
     };
     look();
-    const timer = setInterval(look, RELAY_MS);
+    const rest = everyCalm(from, RELAY_MS, look);
     into.addEventListener("visibilitychange", look);
     return () => {
-      clearInterval(timer);
+      rest();
       into.removeEventListener("visibilitychange", look);
     };
   }, [from, into]);
@@ -693,23 +665,12 @@ function quickLeft(main: Document): number {
 function useLibraryMark(main: Document | null, on: boolean) {
   useEffect(() => {
     if (!main || !on) return;
-    const history = (Router as unknown as { WindowStore?: { GamepadUIMainWindowInstance?: { m_history?: {
-      location?: { pathname?: string }; listen?(listener: () => void): () => void } } } })
-      .WindowStore?.GamepadUIMainWindowInstance?.m_history;
-    const mark = () => {
-      try {
-        if (isLibrary(history?.location?.pathname ?? "")) main.body?.setAttribute(LIBRARY, "");
-        else main.body?.removeAttribute(LIBRARY);
-      } catch { /* window gone */ }
-    };
-    mark();
-    let stop: (() => void) | undefined;
-    try { stop = history?.listen?.(mark); } catch { /* an older Steam: the timer below is enough */ }
-    const timer = setInterval(mark, WINDOWS_MS);
+    const stop = followPath(path => {
+      try { flag(main.body, LIBRARY, isLibrary(path)); } catch { /* window gone */ }
+    });
     return () => {
-      clearInterval(timer);
-      try { stop?.(); } catch { /* already gone */ }
-      try { main.body?.removeAttribute(LIBRARY); } catch { /* window gone */ }
+      stop();
+      try { flag(main.body, LIBRARY, false); } catch { /* window gone */ }
     };
   }, [main, on]);
 }
@@ -763,7 +724,7 @@ function BarHost({ document, main, relay, quick = false }: { document: Document;
     };
   }, [document]);
   if (!host) return null;
-  return createPortal(<Guard document={document}>
+  return createPortal(<Guard feature="topbar" onBroken={() => removeSheet(document, HIDE_KEY)}>
     <Bar document={document} main={main} quick={quick} />
     {relay && (quick ? game.open && <Relay from={relay} into={document} shift={quickLeft} /> : <Relay from={relay} into={document} />)}
   </Guard>, host);

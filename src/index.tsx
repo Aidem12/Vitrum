@@ -1,6 +1,6 @@
 import { definePlugin, routerHook } from "@decky/api";
 import { ButtonItem, DialogButton, Field, Focusable, PanelSection, PanelSectionRow, ToggleField, staticClasses } from "@decky/ui";
-import { CSSProperties, useState } from "react";
+import { CSSProperties, ComponentType, useState } from "react";
 import { IoChevronDown, IoChevronForward, IoChevronUp, IoSparklesOutline } from "react-icons/io5";
 import { TOP_ITEMS, TopItem } from "./api";
 import { strings } from "./i18n";
@@ -10,14 +10,16 @@ import { PLUGIN_ID } from "./order";
 import { Menus } from "./menus";
 import { pluginNames, releaseTabs } from "./quicktabs";
 import { Pages } from "./pages";
-import { safety } from "./safety";
-import { loadSettings, updateSettings, useSettings } from "./settings";
+import { Feature, Guard, safety } from "./safety";
+import { loadSettings, stopLoading, updateSettings, useSettings } from "./settings";
 import { removeEverything } from "./steam";
+import { Toasts } from "./toasts";
 import { TopBar } from "./topbar";
 
 const BAR = "VitrumTopBar";
 const MENUS = "VitrumMenus";
 const PAGES = "VitrumPages";
+const TOASTS = "VitrumToasts";
 
 type Side = {
   title: string;
@@ -137,7 +139,8 @@ function Panel() {
   const barOff = safety.useOff("topbar");
   const menusOff = safety.useOff("menus");
   const pagesOff = safety.useOff("pages");
-  const off = barOff || menusOff || pagesOff;
+  const toastsOff = safety.useOff("toasts");
+  const off = barOff || menusOff || pagesOff || toastsOff;
   const label: Record<TopItem, string> = {
     clock: t.clock, date: t.date, battery: t.battery, wifi: t.wifi, waves: t.waves, game: t.game, avatar: t.avatar,
   };
@@ -163,6 +166,14 @@ function Panel() {
       <PanelSectionRow>
         <ToggleField label={t.pages} checked={settings.pages}
           onChange={pages => void updateSettings({ pages })} />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField label={t.transitions} checked={settings.transitions}
+          onChange={transitions => void updateSettings({ transitions })} />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField label={t.toasts} checked={settings.toasts}
+          onChange={toasts => void updateSettings({ toasts })} />
       </PanelSectionRow>
       <PanelSectionRow>
         <ToggleField label={t.quickStart} checked={settings.quick_start}
@@ -199,25 +210,40 @@ function Panel() {
   </>;
 }
 
+/** One of Vitrum's pieces inside its guard: failing, it never reaches the rest of Steam's screen. */
+function guarded(feature: Feature, Piece: ComponentType): ComponentType {
+  return () => <Guard feature={feature}><Piece /></Guard>;
+}
+
+/** Every step of the way out runs, whatever the ones before did. */
+function each(...steps: Array<() => void>) {
+  for (const step of steps) {
+    try { step(); } catch (error) { console.error("[Vitrum] while leaving", error); }
+  }
+}
+
 export default definePlugin(() => {
   void loadSettings();
-  routerHook.addGlobalComponent(BAR, TopBar);
-  routerHook.addGlobalComponent(MENUS, Menus);
-  routerHook.addGlobalComponent(PAGES, Pages);
+  const pieces: Array<[string, ComponentType]> = [
+    [BAR, guarded("topbar", TopBar)], [MENUS, guarded("menus", Menus)], [PAGES, guarded("pages", Pages)], [TOASTS, guarded("toasts", Toasts)],
+  ];
+  for (const [name, piece] of pieces) routerHook.addGlobalComponent(name, piece);
   return {
     name: "Vitrum",
     titleView: <div className={staticClasses.Title}>Vitrum</div>,
     content: <Panel />,
     icon: <IoSparklesOutline />,
     onDismount() {
-      routerHook.removeGlobalComponent(BAR);
-      routerHook.removeGlobalComponent(MENUS);
-      routerHook.removeGlobalComponent(PAGES);
-      // Steam's own look comes back even if a piece did not get the chance to clean up.
-      removeEverything();
-      releaseFocus();
-      releaseTabs();
-      releaseMainPlugins();
+      each(
+        stopLoading,
+        () => safety.stop(),
+        ...pieces.map(([name]) => () => routerHook.removeGlobalComponent(name)),
+        releaseFocus,
+        releaseTabs,
+        releaseMainPlugins,
+        // Steam's own look comes back even if a piece did not get the chance to clean up.
+        removeEverything,
+      );
     },
   };
 });

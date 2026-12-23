@@ -10,6 +10,8 @@ export type Settings = {
   battery_percent: boolean;
   battery_inside: boolean;
   glass_settings: boolean;
+  toasts: boolean;
+  transitions: boolean;
   menus: boolean;
   pages: boolean;
   quick_start: boolean;

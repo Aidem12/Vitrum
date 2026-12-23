@@ -16,8 +16,9 @@ A minimal glass look for Steam Deck Gaming Mode, in black, grays, white and tran
 - "Hide friends playing" (on by default): no notice when a friend starts a game, and no friend's picture
   on a game's cover.
 - Automatic contrast: over a bright picture or page the bar's ink turns near-black, over a dark one white.
-- Safe mode: if a Steam or Decky update changes something Vitrum relies on, that piece switches off and
-  Steam's own interface comes back. "Try again" in the panel turns it back on.
+- Safe mode: a piece that fails rests for a few seconds, with Steam's own interface in its place, and comes back by
+  itself; if it fails again (a Steam or Decky update changed something Vitrum relies on) it stays off. "Try again" in
+  the panel turns it back on.
 
 The game search shows only in the library, a third shorter; every other page and menu leaves it out. Steam's band behind the bar
 stays clear. The bar shows, in one type and on one line: the game being downloaded (its icon in a ring that
@@ -36,7 +37,7 @@ The bar's buttons answer to touch while the STEAM menu is open too. With automat
 is white over dark backgrounds
 and near-black over bright ones in Steam's own screens; over a game, which Steam's interface cannot read,
 it stays white with its soft shade. Items that come and go in the bar (download, game, bell, Wi-Fi, Steam's own)
-open or close their room as they appear or leave, so the others glide over instead of jumping; the clock's
+never share a place: their room opens before they appear and closes after they have faded, while the others glide; the clock's
 digits roll like an odometer to each new minute.
 The song shows on the home screen only, and steps aside while a side menu or an options menu is open.
 - The volume popup is only its icon and a line, low in the middle of the screen, without a box; like the
@@ -65,6 +66,13 @@ The song shows on the home screen only, and steps aside while a side menu or an 
 - Options menus (a game's options, power) and confirmation windows (restart, shut down…) are rounded glass
   cards with the same selection.
 
+### Notifications and changing page
+- Steam's notifications (a finished download, an achievement, a message, a plugin's notice) are floating dark glass
+  cards that glide in from the edge, over games too. When they come, how long they stay and what pressing them does
+  is still up to Steam.
+- "Smooth pages": going from one page to another, the new one settles in a third of a second. Steam waits a fifth of
+  a second on an empty screen and then takes more than half a second.
+
 ### Home and game pages
 - Game capsules show only their art (no compatibility, update or "new" badges), rounded, with a soft
   white ring around the selected one, which rises a little (Steam's shine over it keeps the rounding). "See more in the library" is a glass card
@@ -82,7 +90,7 @@ The song shows on the home screen only, and steps aside while a side menu or an 
   whatever their shape. Going down reaches Steam's news / friends / recommended tabs.
 - Game page, in two parts as well: the art fills the screen with the logo, and Play, the controller and
   the game settings along the bottom; going down reaches activity / your stuff / community / info. Play is
-  a white pill (the only solid white element), the other buttons and sections are glass.
+  one white piece with its arrow (the only solid white element), the other buttons and sections are glass.
 
 Each part has its own switch in Vitrum's panel.
 

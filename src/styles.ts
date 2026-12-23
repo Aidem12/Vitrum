@@ -15,6 +15,9 @@ const SPLIT = outline([[0, 10.5], [0, 1.5], [3, 3], [3, 9], [5, 9], [5, 3], [8, 
 const PLAY = outline([[2.5, 10.5], [2.5, 1.5], [5.5, 3], [5.5, 9], [5.5, 9], [5.5, 3], [8.5, 4.5], [8.5, 7.5], [8.5, 7.5],
   [8.5, 4.5], [11.5, 6], [11.5, 6]]);
 
+/** One bar of the 12px mark going between three heights (given, as in `bars`, by where its top is). */
+const stretch = (...tops: number[]) => tops.map((top, index) => `${index * 50}% { transform: scaleY(${((12 - top) / 12).toFixed(3)}); }`).join(" ");
+
 export const CSS = `
 @property --amv-shade { syntax: "<number>"; inherits: true; initial-value: .22; }
 @property --amv-glow { syntax: "<number>"; inherits: true; initial-value: 0; }
@@ -22,14 +25,18 @@ export const CSS = `
   color: #fff; font-family: "Motiva Sans", Inter, system-ui, sans-serif; text-shadow: 0 1px 3px rgba(0, 0, 0, .45);
   font-size: 15px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 /* Every button is a box of its own, with the same room to the next: none covers another, chosen or not. */
-.amv-bar { gap: 8px; padding: 0; animation: amv-in .45s cubic-bezier(.2, .8, .2, 1) both; }
+.amv-bar { gap: 8px; padding: 0; animation: amv-in .3s cubic-bezier(.2, .8, .2, 1) both; }
 .amv-shade { position: absolute; inset: -6px -18px -6px -26px; z-index: -1; border-radius: 999px;
   background: radial-gradient(closest-side, rgba(255, 255, 255, var(--amv-glow, 0)), rgba(255, 255, 255, 0)),
     radial-gradient(closest-side, rgba(0, 0, 0, var(--amv-shade, .22)), rgba(0, 0, 0, 0));
   transition: opacity .6s ease; }
-.amv-item { display: flex; align-items: center; gap: 8px; animation: amv-item-in .4s cubic-bezier(.2, .8, .2, 1) both; }
-.amv-clock { letter-spacing: .2px; gap: 7px; margin-left: 4px; }
-.amv-slot { display: flex; flex: none; align-items: center; justify-content: center; }
+.amv-item { display: flex; align-items: center; gap: 8px; animation: amv-item-in .3s cubic-bezier(.2, .8, .2, 1) both; }
+/* The battery's box is wider than its icon (room for its ring): the date comes in a little to look evenly spaced. */
+.amv-clock { letter-spacing: .2px; gap: 7px; margin-left: -1px; }
+.amv-bar.amv-tight .amv-clock { margin-left: 0; }
+/* Held by its right end, which stays put while its room opens to the left. */
+.amv-slot { display: flex; flex: none; align-items: center; justify-content: flex-end; }
+.amv-slot > .amv-item { flex: none; animation: none; }
 .amv-bar > .amv-item { flex: none; white-space: nowrap; }
 .amv-bar.amv-tight { gap: 4px; }
 .amv-bar.amv-tighter .amv-date { display: none; }
@@ -95,7 +102,7 @@ export const CSS = `
   font-size: 8.5px; font-weight: 700; line-height: 1; }
 .amv-battery-bolt { flex: none; }
 
-.amv-chip { left: 20px; transition: opacity .25s ease, transform .3s cubic-bezier(.2, .8, .2, 1); }
+.amv-chip { left: 20px; transition: opacity .25s ease, transform .3s cubic-bezier(.2, .8, .2, 1), visibility 0s; }
 .amv-chip-inner { pointer-events: auto; display: flex; align-items: center; gap: 9px; height: 26px; max-width: 360px;
   padding: 0 12px 0 3px; border-radius: 13px; border: 1px solid rgba(255, 255, 255, .16);
   background: rgba(255, 255, 255, .1); color: #fff; font: inherit; cursor: pointer;
@@ -110,7 +117,15 @@ export const CSS = `
 .amv-chip-artist { flex: 1 1 auto; min-width: 40px; font-weight: 500; color: rgba(255, 255, 255, .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .amv-chip-state { position: relative; width: 13px; height: 12px; flex: none; }
 .amv-chip-state b { position: absolute; inset: 0; background: #fff; animation: amv-to-play .75s cubic-bezier(.4, 0, .2, 1) both; }
-.amv-playing b { animation: amv-to-bars .75s cubic-bezier(.4, 0, .2, 1) both, amv-eq .9s ease-in-out .75s infinite alternate; }
+.amv-playing b { animation: amv-to-bars .75s cubic-bezier(.4, 0, .2, 1) both, amv-hand-over .01s linear .75s forwards; }
+/* While music plays the bars go up and down all the time: once the shape has turned into bars, three real ones take
+   over and only stretch, which the graphics chip does alone (reshaping the outline kept Steam's page painting). */
+.amv-chip-state i { position: absolute; bottom: 0; width: 3px; height: 12px; background: #fff; transform-origin: bottom; opacity: 0; }
+.amv-chip-state i:nth-of-type(2) { left: 5px; }
+.amv-chip-state i:nth-of-type(3) { left: 10px; }
+.amv-playing i { animation: amv-take-over .01s linear .75s forwards, amv-eq-1 .9s ease-in-out .75s infinite alternate; }
+.amv-playing i:nth-of-type(2) { animation-name: amv-take-over, amv-eq-2; }
+.amv-playing i:nth-of-type(3) { animation-name: amv-take-over, amv-eq-3; }
 
 @keyframes amv-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 /* Leaving with its menu, the bar fades and lifts a little. */
@@ -125,6 +140,10 @@ export const CSS = `
   100% { clip-path: ${bars(8, 4, 6)}; transform: none; } }
 @keyframes amv-to-play { 0% { clip-path: ${bars(8, 4, 6)}; transform: none; } 55% { clip-path: ${SPLIT}; transform: scale(1.12); }
   100% { clip-path: ${PLAY}; transform: none; } }
-@keyframes amv-eq { 0% { clip-path: ${bars(8, 4, 6)}; } 50% { clip-path: ${bars(3, 9, 2)}; } 100% { clip-path: ${bars(6, 1, 8)}; } }
+@keyframes amv-hand-over { to { opacity: 0; } }
+@keyframes amv-take-over { to { opacity: 1; } }
+@keyframes amv-eq-1 { ${stretch(8, 3, 6)} }
+@keyframes amv-eq-2 { ${stretch(4, 9, 1)} }
+@keyframes amv-eq-3 { ${stretch(6, 2, 8)} }
 @media (prefers-reduced-motion: reduce) { .amv-bar *, .amv-chip * { animation: none !important; } }
 `;

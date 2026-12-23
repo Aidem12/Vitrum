@@ -28,6 +28,7 @@ Decky Loader plugin that restyles Steam Deck Gaming Mode. Owner: Aidem12.
 - `src/steam.ts`: Steam style modules (`modules`, `pick`, `rule`), the windows (main, STEAM menu, Quick
   Access) and Vitrum's style sheets in them.
 - `src/topbar.tsx`: the bar, drawn in Steam's window over the place of the hidden status items.
+- `src/slot.tsx`: an item of the bar that comes and goes (its room opens before it shows, closes after it fades).
 - `src/native.ts`: takes out Steam's header items Vitrum replaces and the game search (keeping room for Vitrum's
   at the bar's end), styles the bar's buttons when chosen, finds that place, and says when the song
   chip steps aside (search, side menus, options menus, volume, any page but home).
@@ -55,7 +56,15 @@ Decky Loader plugin that restyles Steam Deck Gaming Mode. Owner: Aidem12.
 - Settings are read again at boot, each read with a time limit, until Vitrum's backend answers (at boot a call
   can be made before Decky's connection is ready and never answer).
 - `src/pages.ts`: the main window's look (capsules, home layout, game logos, game page, search, footer left out).
-- `src/safety.ts`: safe mode (a failing piece switches off and Steam's own comes back).
+- `src/toasts.ts`: Steam's notifications, in their own window (`toastDocument` in `steam.ts` finds it through React: it is
+  in none of Steam's lists of windows). To try them use the store's own `NotificationStore.Test…`; to clean up, splice
+  only your own `notificationID`s: `RemoveFromTrayWhere` KEEPS what matches and empties the owner's list.
+- `src/safety.ts`: safe mode and the `Guard` around everything Vitrum draws; `src/strikes.ts` says when a failing piece rests
+  and when it stops.
+- `src/calm.ts`: when to measure. Reading a position in a timer makes Steam lay its page out on the spot (30-40 ms while
+  a page opens): use `everyCalm` / `afterFrame`, read first and write after.
+- `src/where.ts`: the page Steam is on (`followPath`), the one place that reads Steam's history.
+- `src/shape.ts`: completes the backend's answer (an older backend lacks newer settings).
 - `src/contrast.ts`: automatic contrast from the picture under the bar.
 - `src/system.ts`: battery, network and clock from `SteamClient.System`.
 - `src/waves.ts`: reads `window.WavesNowPlaying`, published by Waves 0.3.2+.

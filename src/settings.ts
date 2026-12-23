@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Settings, SettingsChanges, getSettings, setSettings } from "./api";
+import { complete } from "./shape";
 
 export const DEFAULTS: Settings = {
   enabled: true,
@@ -8,6 +9,8 @@ export const DEFAULTS: Settings = {
   battery_percent: true,
   battery_inside: false,
   glass_settings: false,
+  toasts: true,
+  transitions: true,
   menus: true,
   pages: true,
   quick_start: false,
@@ -37,6 +40,9 @@ const LOAD_TRIES = 90;
 const LOAD_WAIT_MS = 2000;
 const LOAD_LIMIT_MS = 4000;
 let loaded = false;
+let stopped = false;
+// Each change made from the panel; only the answer to the last one counts.
+let changes = 0;
 
 function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([promise, new Promise<null>(resolve => setTimeout(() => resolve(null), ms))]);
@@ -48,12 +54,13 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
  * until one answers. A late answer still counts.
  */
 export async function loadSettings() {
-  for (let attempt = 0; attempt < LOAD_TRIES && !loaded; attempt++) {
+  stopped = false;
+  for (let attempt = 0; attempt < LOAD_TRIES && !loaded && !stopped; attempt++) {
     try {
       const value = await within(getSettings().then(answer => {
         if (answer && !loaded) {
           loaded = true;
-          publish(answer);
+          publish(complete(answer, DEFAULTS));
         }
         return answer;
       }), LOAD_LIMIT_MS);
@@ -65,14 +72,21 @@ export async function loadSettings() {
   }
 }
 
-/** Shown at once, then confirmed (or corrected) by what the backend saved. */
-export async function updateSettings(changes: SettingsChanges) {
-  publish({ ...current, ...changes, top: { ...current.top, ...(changes.top ?? {}) } });
+/** Vitrum is leaving: the settings are not asked for again. */
+export function stopLoading() { stopped = true; }
+
+/**
+ * Shown at once, then confirmed (or corrected) by what the backend saved. Pressing several switches quickly, the
+ * answer to an earlier one must not undo a later one for a moment: only the last answer is shown.
+ */
+export async function updateSettings(change: SettingsChanges) {
+  const turn = ++changes;
+  publish({ ...current, ...change, top: { ...current.top, ...(change.top ?? {}) } });
   try {
-    const saved = await setSettings(changes);
+    const saved = await setSettings(change);
     if (saved) {
       loaded = true;
-      publish(saved);
+      if (turn === changes) publish(complete(saved, current));
     }
   } catch {
     // Kept for this session.

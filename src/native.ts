@@ -27,16 +27,35 @@ function replaced(classes: ClassModule, top: TopChoice): string[] {
 export const BAR_GAP = 3;
 export const BAR_EDGE = 16;
 
+/** On Steam's header while Vitrum's items slide: the room they need at that moment (see setRoom). */
+export const ROOM = "--amv-room";
+const barRoom = (room: number) => `${Math.max(0, Math.round(room + BAR_GAP + BAR_EDGE))}px`;
+
+/**
+ * The room for Vitrum's items, on Steam's header itself. It changes on every frame while an item slides in or out:
+ * as a value on that one element only the bar is laid out again, where a new style sheet made Steam work out the
+ * whole page's styles each time.
+ */
+export function setRoom(document: Document, room: number | null) {
+  for (const classes of headers()) {
+    document.querySelectorAll<HTMLElement>(`.${classes.Header}`).forEach(header => {
+      if (room === null) header.style.removeProperty(ROOM);
+      else if (header.style.getPropertyValue(ROOM) !== barRoom(room)) header.style.setProperty(ROOM, barRoom(room));
+    });
+  }
+}
+
 /**
  * The rule that hides the Steam items Vitrum replaces and keeps `room` pixels for Vitrum's items at the end of
  * the bar (empty when Steam's header is not recognised).
  */
 export function headerCss(top: TopChoice, room: number): string {
+  const width = barRoom(room);
   return rules(headers(), classes => {
     const list = replaced(classes, top);
     if (!list.length) return "";
     return `${list.join(",\n")} { display: none !important; }
-.${classes.Header}::after { content: ""; flex: none; width: ${Math.max(0, Math.round(room + BAR_GAP + BAR_EDGE))}px; }
+.${classes.Header}::after { content: ""; flex: none; width: var(${ROOM}, ${width}); }
 ${searchCss(classes)}`;
   });
 }
@@ -90,8 +109,10 @@ ${band}::before, .${classes.Header}::before { background: transparent !important
 function steamItemsCss(classes: ClassModule): string {
   const item = `.${classes.Header} .${classes.HeaderItem}`;
   return `${item} { position: relative; background: transparent !important; box-shadow: none !important;
-  animation: amv-steam-in .45s cubic-bezier(.34, 1.36, .64, 1) backwards; }
-@keyframes amv-steam-in { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: none; } }
+  animation: amv-steam-room .36s cubic-bezier(.3, 0, .1, 1) backwards, amv-steam-in .26s cubic-bezier(.2, .8, .2, 1) .17s backwards; }
+/* As in slot.tsx: the room opens first, then the button appears in it. */
+@keyframes amv-steam-room { from { margin-inline-start: -40px; } }
+@keyframes amv-steam-in { from { opacity: 0; transform: translateX(-10px) scale(.6); } to { opacity: 1; transform: none; } }
 ${item}::before { content: ""; position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px;
   border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(.6); background: rgba(255, 255, 255, .24);
   box-shadow: ${FOCUS_RING}; transition: opacity .2s ease, transform .35s cubic-bezier(.34, 1.36, .64, 1); }
@@ -107,7 +128,8 @@ ${item}.amv-nav-focus svg, ${item}.gpfocus svg { filter: drop-shadow(0 0 6px rgb
  * volume popup used to open in that corner; Vitrum shows it low in the middle of the screen.)
  */
 export function chipYieldCss(): string {
-  const away = "opacity: 0; transform: translateY(-10px) scale(.96); pointer-events: none;";
+  // Out of sight its moving bars rest too.
+  const away = "opacity: 0; visibility: hidden; transform: translateY(-10px) scale(.96); pointer-events: none; transition-delay: 0s, 0s, .3s;";
   const glass = modules("BackgroundGlass", "Visible");
   const backdrop = pick(glass, "BackgroundGlass");
   const shown = pick(glass, "Visible");

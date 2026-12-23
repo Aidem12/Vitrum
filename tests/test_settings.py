@@ -33,6 +33,11 @@ class SettingsTest(unittest.TestCase):
         self.assertTrue(settings.default()["pages"])
         self.assertFalse(settings.clean({"pages": False})["pages"])
 
+    def test_notifications_and_pages_switches(self):
+        value = settings.clean({"toasts": False, "transitions": 0})
+        self.assertFalse(value["toasts"])
+        self.assertTrue(value["transitions"])
+
     def test_hidden_entries_are_cleaned(self):
         self.assertEqual(settings.default()["hide_main"], [])
         value = settings.clean({"hide_main": ["media", "media", "Bad Key", 3, "power"], "hide_quick": "5"})

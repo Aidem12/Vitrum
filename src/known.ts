@@ -70,6 +70,44 @@ export const KNOWN: KnownModule[] = [
     classes: { VolumePopin: "WcupY86KdX0-", VolumePopinHidden: "_33cZ0OekOM8-", VolumePopinFloating: "gMjKGIU3OAQ-" },
   },
   {
+    // Changing page: Steam's old page leaves and the new one enters, each marked with the step it is in.
+    classes: {
+      TopLevelTransition: "_68t1BxZvEks-",
+      Enter: "U1JUjZkD9Ts-",
+      EnterActive: "_2ifZX3rLnUA-",
+      Exit: "BS2rS1FpgMA-",
+      ExitActive: "lEpDlLmz-kg-",
+      NoTransitionZoom: "dkL0SuowoJI-",
+    },
+  },
+  {
+    // Where a notification shows, in its own window over everything.
+    classes: { GamepadToastPopup: "bEkR8GP-ayA-", PositionLeft: "rsxCS5WV0oc-", PositionTop: "wik-rfEIZmI-" },
+  },
+  {
+    // The notification itself (Decky's `toastClasses` mixes these with the names of the notifications list).
+    classes: {
+      ShortTemplate: "kg8VJS07NZk-",
+      ShortLogoDimensions: "BXKoUPp7c7k-",
+      Content: "vjeKRorxqWY-",
+      Header: "UWjdKshdhD8-",
+      Icon: "q9vQBNOskjU-",
+      Title: "RZ1644uUH-k-",
+      Body: "_5LTIC-a3DVw-",
+      Count: "O5LRQhy5ssE-",
+      TwoLine: "_5OrWG-2Mx14-",
+      AvatarStatus: "f0Hsd0awDV4-",
+    },
+  },
+  {
+    // The small warnings Steam shows in the same place: battery low (ReallyLow, nearly gone) and disk almost full.
+    classes: { LowBattery: "zSXWjqCEvAc-", ReallyLow: "eG7OqHwetAs-", LowBatteryGauge: "bxZ7ODc70ns-", LowDiskSpace: "icl8saCuPRw-", HardDrive: "_5LGa8rKPxQA-", Text: "-yXLRMT9VYI-" },
+  },
+  {
+    // Steam's progress bar.
+    classes: { ProgressBar: "SdxWUK9cfZk-", Percent: "HdqP7qEXraE-" },
+  },
+  {
     // Home: the first screen and the tabs below it.
     classes: {
       RecentSection: "Q6pMVWlnU08-",

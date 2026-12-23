@@ -39,8 +39,23 @@ test("adds the top bar and the menus, and removes them again", async () => {
   assert.ok(globals.has("VitrumTopBar"));
   assert.ok(globals.has("VitrumMenus"));
   assert.ok(globals.has("VitrumPages"));
+  assert.ok(globals.has("VitrumToasts"));
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(calls[0], ["get_settings"]);
   plugin.onDismount();
   assert.equal(globals.size, 0);
+});
+
+test("one step failing on the way out does not leave the others behind", () => {
+  const plugin = load();
+  const remove = api.routerHook.removeGlobalComponent;
+  const quiet = console.error;
+  console.error = () => undefined;
+  api.routerHook.removeGlobalComponent = (name) => {
+    if (name === "VitrumTopBar") throw new Error("Decky changed");
+    remove(name);
+  };
+  try { plugin.onDismount(); } finally { api.routerHook.removeGlobalComponent = remove; console.error = quiet; }
+  assert.deepEqual([...globals.keys()], ["VitrumTopBar"]);
+  globals.clear();
 });

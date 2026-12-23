@@ -109,7 +109,8 @@ export function useEntries(on: boolean, hideMain: string[], hideQuick: string[])
   const mainList = hideMain.join(",");
   const quickList = hideQuick.join(",");
   useEffect(() => {
-    if (!on) return;
+    // Nothing chosen: nothing to watch in either menu.
+    if (!on || (!mainList && !quickList)) return;
     const main = new Set(mainList ? mainList.split(",") : []);
     const quick = new Set(quickList ? quickList.split(",").filter(key => key !== DECKY_TAB) : []);
     const watched = new Map<Document, MutationObserver>();
