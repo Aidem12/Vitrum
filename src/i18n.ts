@@ -2,7 +2,9 @@
 
 const en = {
   enabled: "Vitrum",
+  look: "Look",
   topBar: "Top bar",
+  more: "More",
   clock: "Clock",
   date: "Date",
   game: "Running game",
@@ -15,6 +17,8 @@ const en = {
   autoContrast: "Automatic contrast",
   menus: "Glass menus",
   glassSettings: "Glass Settings",
+  toasts: "Glass notifications",
+  transitions: "Smooth pages",
   pages: "Home and games",
   quickStart: "Start with A (X opens the page)",
   quietFriends: "Hide friends playing",
@@ -36,7 +40,9 @@ const en = {
 
 const es: typeof en = {
   enabled: "Vitrum",
+  look: "Diseño",
   topBar: "Barra superior",
+  more: "Más",
   clock: "Hora",
   date: "Fecha",
   game: "Juego abierto",
@@ -49,6 +55,8 @@ const es: typeof en = {
   autoContrast: "Contraste automático",
   menus: "Menús de vidrio",
   glassSettings: "Ajustes de vidrio",
+  toasts: "Notificaciones de vidrio",
+  transitions: "Páginas fluidas",
   pages: "Inicio y juegos",
   quickStart: "Iniciar con A (X abre la ficha)",
   quietFriends: "Ocultar amigos jugando",

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { sameMinute, untilNextLook } from "./minute";
 
 // Battery, network and clock, read from Steam. Every call is optional: a Steam without one of them
 // leaves that piece empty instead of failing.
@@ -77,17 +78,17 @@ export function useOnline(): boolean {
   return online;
 }
 
-/** The time, refreshed on the minute. */
+/** The time, drawn again on the minute (and right after waking from suspension, see minute.ts). */
 export function useClock(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
       const date = new Date();
-      setNow(date);
-      timer = setTimeout(tick, 60_000 - date.getSeconds() * 1000 - date.getMilliseconds() + 50);
+      setNow(shown => sameMinute(shown, date) ? shown : date);
+      timer = setTimeout(tick, untilNextLook(date));
     };
-    timer = setTimeout(tick, 60_000 - now.getSeconds() * 1000 - now.getMilliseconds() + 50);
+    tick();
     return () => clearTimeout(timer);
   }, []);
   return now;
