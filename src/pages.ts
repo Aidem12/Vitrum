@@ -2,8 +2,11 @@ import { useQuickStart } from "./quickstart";
 import { useQuietFriends } from "./friends";
 import { useEffect } from "react";
 import { safety } from "./safety";
+import { FOCUS_RING } from "./native";
 import { useSettings } from "./settings";
-import { ROOT, mainDocument, modules, pick, placeSheet, removeSheet, rule } from "./steam";
+import { HOME, followPath } from "./where";
+import { afterFrame } from "./calm";
+import { ROOT, mainDocument, modules, pick, placeSheet, removeSheet, rule, rules } from "./steam";
 
 // The main window's look: rounded game capsules with a soft white ring when selected, a white pill
 // for Play (the only solid white element), glass for the other buttons and sections, a search field
@@ -13,16 +16,14 @@ import { ROOT, mainDocument, modules, pick, placeSheet, removeSheet, rule } from
 const KEY = "pages";
 const CHECK_MS = 3000;
 const EASE = "cubic-bezier(.2, .8, .2, 1)";
-const RING = "0 0 0 2px rgba(255, 255, 255, .85)";
 const PILL = "background: rgba(255, 255, 255, .2) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45) !important;";
 const SOFT = "background: rgba(255, 255, 255, .12) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);";
-
-let cached = "";
 
 // Home shows the selected game's logo (or its name when it has none) in one fixed place, centred above
 // the row, drawn by Vitrum in its own element inside Steam's home section (so it scrolls away with it).
 const LOGO_CLASS = "amv-home-logo";
 const LOGO_MS = 200;
+const LOGO_RETRY_MS = 60_000;
 type Overview = { display_name?: string };
 type AppStore = { GetAppOverviewByAppID(id: number): Overview | null; GetCustomLogoImageURLs(app: Overview): string[] };
 // Logos come in every shape and with any amount of empty border, so each one is measured once (its
@@ -32,6 +33,9 @@ type Logo = { url: string; ratio: number; box: [number, number, number, number] 
 const LOGO_AREA = 30000;
 const LOGO_MAX_W = 420;
 const LOGO_MAX_H = 170;
+// The box they are drawn in: this part of the screen's width, and this height (see its rule below).
+const LOGO_BOX_W = .76;
+const LOGO_BOX_H = 240;
 const logos = new Map<string, Logo | null>();
 const loading = new Set<string>();
 
@@ -97,15 +101,15 @@ function knownLogo(document: Document, id: string): Logo | null | undefined {
       const ratio = (probe.naturalWidth * (box[2] - box[0])) / (probe.naturalHeight * (box[3] - box[1]));
       logos.set(id, { url, ratio, box });
     };
-    probe.onerror = () => { loading.delete(id); logos.set(id, null); };
+    probe.onerror = () => {
+      loading.delete(id);
+      logos.set(id, null);
+      // It may only have been the network: the logo is asked for again on a later visit.
+      setTimeout(() => { if (logos.get(id) === null) logos.delete(id); }, LOGO_RETRY_MS);
+    };
     probe.src = url;
   }
   return undefined;
-}
-
-/** Steam's style modules do not change while it runs, so the sheet is built once. */
-function sheet(): string {
-  return cached || (cached = pagesCss());
 }
 
 /** Hides whichever of the capsule's badges Steam still has (each one on its own). */
@@ -145,6 +149,10 @@ export function pagesCss(): string {
       width: auto !important; height: auto !important; backdrop-filter: blur(24px) saturate(1.4); }`),
     rule([pick(search, "SearchBox")], b => `${b} { color: #fff !important; background: transparent !important; } ${b}::placeholder { color: rgba(255, 255, 255, .55) !important; }`),
 
+    // Reached with the D-pad, the search shows it like the bar's buttons do.
+    rule([pick(search, "SearchAndTitleContainer"), pick(search, "SearchFieldBackground")], (c, f) =>
+      `${c}:is(.gpfocuswithin, :focus-within) ${f} { border-color: transparent !important; box-shadow: ${FOCUS_RING} !important; }`),
+
     // The art is also clipped to the rounded shape (clip-path), not only by the rounded corners: while a capsule
     // lifts and grows, Chromium draws it on a layer of its own and the plain rounding no longer cuts its corners.
     // The chosen capsule also gets Steam's shine, a square layer over the art whose corners stuck out of the
@@ -170,7 +178,7 @@ export function pagesCss(): string {
     rule([pick(home, "RecentSection"), pick(focusRing, "FocusRing")], (r, f) => `body:has(${r}) ${f} { display: none !important; }`),
     // Steam's glow under the selected game is clipped by the row and drew a band across the art.
     rule([pick(carousel, "CarouselCapsuleBackgroundGlow")], g => `${g} { display: none !important; }`),
-    rule([pick(capsule, "AppPortraitBanner")], b => `${b} { background: rgba(255, 255, 255, .22) !important; backdrop-filter: blur(12px);
+    rule([pick(capsule, "AppPortraitBanner")], b => `${b} { background: rgba(60, 62, 68, .85) !important;
       box-shadow: none !important; border-radius: 0 0 10px 10px; color: #fff !important; }`),
     // Home, in two parts. The first fills the screen: the selected game's art behind, a smaller row of
     // games low on the screen (as on a console) and the game's name large above it. Going down reaches
@@ -207,7 +215,9 @@ export function pagesCss(): string {
     rule([pick(recent, "RecentGamesHeader")], h => `${h} { display: none !important; }`),
     // The button legend at the bottom is left out everywhere (the buttons work the same), which leaves
     // the room to the games.
-    rule([pick(footer, "BasicFooter")], f => `${f}${f} { display: none !important; }`),
+    rule([pick(footer, "BasicFooter")], f => `${f}${f} { display: none !important; }
+      /* An open screenshot kept that room too: it fills the screen instead (a name Steam writes as it is). */
+      .OpenedItemContainer { bottom: 0 !important; }`),
     rule([pick(recent, "RecentGamesInnerContainer"), pick(carousel, "BasicGameCarousel")], (inner, grid) => `${inner} { zoom: .85; }
       ${inner} ${grid} { height: 400px !important; }
       ${inner} .ReactVirtualized__Grid__innerScrollContainer { overflow: visible !important; max-height: none !important; transform: translateY(140px); }`),
@@ -216,7 +226,7 @@ export function pagesCss(): string {
     rule([pick(recent, "RecentGamesInnerContainer"), pick(carousel, "CarouselGameLabelWrapper")], (inner, wrap) =>
       `${inner} ${wrap} { display: none !important; }`),
     rule([pick(recent, "RecentGamesContainer")], c => `${c} { position: relative; }
-      ${c} > .${LOGO_CLASS} { position: absolute; left: 12%; right: 12%; top: 52px; height: 240px; z-index: 2; pointer-events: none;
+      ${c} > .${LOGO_CLASS} { position: absolute; left: 12%; right: 12%; top: 52px; height: ${LOGO_BOX_H}px; z-index: 2; pointer-events: none;
         display: flex; align-items: center; justify-content: center; text-align: center;
         background: var(--amv-logo) var(--amv-logo-place, center) / var(--amv-logo-size, contain) no-repeat; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .35));
         color: #fff; font-size: 36px; font-weight: 700; letter-spacing: -.4px; line-height: 1.15; text-shadow: 0 2px 12px rgba(0, 0, 0, .5);
@@ -233,13 +243,29 @@ export function pagesCss(): string {
       ${t}.gpfocus { background: rgba(255, 255, 255, .32) !important; color: #fff !important; }`),
     rule([pick(friends, "FriendsPlayingNowBadge")], f => `${f} { background: rgba(255, 255, 255, .18) !important; }`),
 
-    rule([pick(play, "PlayButtonContainer")], c => `${c} { border-radius: 16px !important; overflow: hidden; background: rgba(255, 255, 255, .12) !important;
-      transition: transform .25s ${EASE}, box-shadow .25s ease; }
-      ${c}:has(.gpfocus) { transform: scale(1.03); box-shadow: ${RING}, 0 12px 30px rgba(0, 0, 0, .45) !important; }`),
-    rule([pick(play, "PlayButton")], p => `${p} { background: #fff !important; color: #0a0a0c !important; border-radius: 16px 0 0 16px !important; }
-      ${p} * { color: #0a0a0c !important; } ${p} svg { fill: #0a0a0c; }`),
+    // Play / Install and the arrow beside it (where to play) are one white piece with a hairline between them. Chosen,
+    // it swells and glows, without an outline; with the arrow chosen, its end darkens a little.
+    rules(play, c => {
+      const box = `.${c.PlayButtonContainer}`;
+      const parts = [c.PlayButton, c.StreamingSelector].filter(Boolean).map(name => `${box} > .${name}`);
+      const each = (tail: string) => parts.map(part => part + tail).join(", ");
+      return `${box} { border-radius: 16px !important; overflow: hidden; background: rgba(255, 255, 255, .88) !important; box-shadow: 0 6px 18px rgba(0, 0, 0, .28) !important;
+        transition: transform .25s ${EASE}, background .2s ease, box-shadow .25s ease; }
+      ${box}:has(.gpfocus) { transform: scale(1.03); background: #fff !important; box-shadow: 0 0 24px rgba(255, 255, 255, .38), 0 12px 30px rgba(0, 0, 0, .4) !important; }
+      ${each("")} { background: transparent !important; border-radius: 0 !important; }
+      ${each("")}, ${each(" *")} { color: #0a0a0c !important; }
+      ${each(" svg")} { fill: currentColor !important; }
+      ${each("::after")} { display: none !important; }
+      ${c.StreamingSelector ? `${box} > .${c.StreamingSelector} { width: 40px !important; margin: 0 !important; padding: 0 !important; justify-content: center; transition: background .2s ease; }
+      ${box} > .${c.StreamingSelector}::before { content: ""; position: absolute; left: 0; top: 13px; bottom: 13px; width: 1px; background: rgba(10, 10, 12, .18); }
+      ${box} > .${c.StreamingSelector}.gpfocus { background: rgba(10, 10, 12, .13) !important; }
+      ${box} > .${c.StreamingSelector}.gpfocus::before { opacity: 0; }` : ""}
+      ${c.Disabled ? `.${c.Disabled} ${box}, ${box}.${c.Disabled} { opacity: .55; }` : ""}
+      ${c.ShutdownAppButton ? `.${c.ShutdownAppButton} { border-radius: 14px !important; ${SOFT} transition: background .2s ease, transform .25s ${EASE} !important; }
+      .${c.ShutdownAppButton}.gpfocus { ${PILL} color: #fff !important; transform: scale(1.05); }` : ""}`;
+    }),
     rule([pick(buttons, "MenuButton")], m => `${m} { border-radius: 14px !important; ${SOFT} transition: background .2s ease, transform .25s ${EASE}; }
-      ${m}.gpfocus { ${PILL} transform: scale(1.05); }`),
+      ${m}.gpfocus { ${PILL} color: #fff !important; transform: scale(1.05); } ${m}.gpfocus svg { fill: #fff !important; color: #fff !important; }`),
     rule([pick(details, "ScrollContainer"), pick(details, "Glassy")], (s, g) => `${s}${g} { background: transparent !important; }`),
     // Game page, in two parts like home: the art fills the screen with the logo low on it and Play,
     // the controller and the game settings along the bottom. Going down reaches Steam's tabs (activity,
@@ -273,72 +299,93 @@ export function pagesCss(): string {
   ].filter(Boolean).join("\n");
 }
 
+const PAGE_KEY = "transitions";
+// The old page is gone before the new one is half in: they cross without either showing through the other for long.
+const LEAVE = "opacity .13s cubic-bezier(.4, 0, 1, 1)";
+const ENTER = "opacity .26s cubic-bezier(.2, 0, 0, 1) .05s, transform .34s cubic-bezier(.16, 1, .3, 1) .05s";
+
+/**
+ * Going from one page to another: Steam shrinks the old page, waits a fifth of a second on an empty screen and takes
+ * more than half a second to bring the new one. Here the new page starts almost at once and settles in a third
+ * of a second. Steam still decides when each step happens, so nothing it counts on changes.
+ */
+export function transitionsCss(): string {
+  return rules(modules("TopLevelTransition", "Enter", "EnterActive", "Exit", "ExitActive"), c => {
+    const page = `.${c.TopLevelTransition}`;
+    return `${page}.${c.Enter} { transform: scale(.985); }
+    ${c.NoTransitionZoom ? `${page}.${c.Enter}.${c.NoTransitionZoom} { transform: none; }` : ""}
+    ${page}.${c.Enter}.${c.EnterActive}, ${page}.${c.EnterActive} { opacity: 1; transform: none; transition: ${ENTER}; }
+    ${page}.${c.ExitActive} { opacity: 0; transform: none; transition: ${LEAVE}; }
+    @media (prefers-reduced-motion: reduce) { ${page}:is(.${c.Enter}, .${c.EnterActive}, .${c.ExitActive}) { transform: none; } }`;
+  });
+}
+
 let homeSelectors: { container: string | null; inner: string | null } | null = null;
 
-function placeLogo(document: Document) {
+const logoIn = (container: Element) => container.querySelector(`:scope > .${LOGO_CLASS}:not(.amv-out)`) as HTMLElement | null;
+
+/** The game chosen on home, when its logo is known and is not the one shown yet. */
+function nextLogo(document: Document): { container: HTMLElement; id: string; found: Logo | null } | null {
   if (!homeSelectors) {
     const recent = modules("RecentGamesContainer", "RecentGamesInnerContainer");
     homeSelectors = { container: pick(recent, "RecentGamesContainer"), inner: pick(recent, "RecentGamesInnerContainer") };
   }
   const { container: containerSelector, inner } = homeSelectors;
-  if (!containerSelector || !inner) return;
-  const container = document.querySelector(containerSelector);
-  if (!container) return;
-  let logo = container.querySelector(`:scope > .${LOGO_CLASS}`) as HTMLElement | null;
-  if (!logo) {
-    logo = document.createElement("div");
-    logo.className = LOGO_CLASS;
-    logo.setAttribute(ROOT, "logo");
-    container.appendChild(logo);
-  }
+  if (!containerSelector || !inner) return null;
+  const container = document.querySelector<HTMLElement>(containerSelector);
+  if (!container) return null;
   const art = container.querySelector(`${inner} .gpfocus img`)?.getAttribute("src") ?? "";
   const id = /(?:assets|customimages)\/(\d+)/.exec(art)?.[1];
-  if (!id || logo.dataset.app === id) return;
+  if (!id || logoIn(container)?.dataset.app === id) return null;
   const found = knownLogo(document, id);
-  if (found === undefined) return;
-  // The logo going away stays a moment as a copy that fades out while the new one fades in.
-  if (logo.dataset.app) {
-    const leaving = logo.cloneNode(true) as HTMLElement;
-    leaving.classList.remove("amv-in");
-    leaving.classList.add("amv-out");
-    leaving.removeAttribute("data-app");
-    logo.after(leaving);
-    setTimeout(() => leaving.remove(), LEAVE_MS);
-  }
-  if (found) {
-    logo.style.setProperty("--amv-logo", `url("${found.url}")`);
-    fitLogo(logo, found);
-    logo.textContent = "";
-  } else {
-    for (const name of LOGO_VARS) logo.style.removeProperty(name);
-    logo.textContent = gameName(id);
-  }
-  logo.dataset.app = id;
-  logo.classList.remove("amv-in");
-  void logo.offsetWidth;
-  logo.classList.add("amv-in");
+  return found === undefined ? null : { container, id, found };
 }
 
-const LOGO_VARS = ["--amv-logo", "--amv-logo-size", "--amv-logo-place"];
+/**
+ * Shows it: each logo is an element of its own that comes in while the one before fades out. What has to be
+ * measured is read first and everything is written after, so Steam's page is never laid out in between.
+ */
+function placeLogo(document: Document) {
+  const next = nextLogo(document);
+  if (!next) return;
+  const { container, id, found } = next;
+  const width = container.clientWidth * LOGO_BOX_W;
+  const before = logoIn(container);
+  const logo = document.createElement("div");
+  logo.className = `${LOGO_CLASS} amv-in`;
+  logo.setAttribute(ROOT, "logo");
+  logo.dataset.app = id;
+  if (found) {
+    logo.style.setProperty("--amv-logo", `url("${found.url}")`);
+    fitLogo(logo, found, width);
+  } else {
+    logo.textContent = gameName(id);
+  }
+  container.appendChild(logo);
+  if (before) {
+    before.classList.replace("amv-in", "amv-out");
+    setTimeout(() => { try { before.remove(); } catch { /* window gone */ } }, LEAVE_MS);
+  }
+}
+
 const LEAVE_MS = 400;
 
 /**
  * Sizes the logo so its visible part covers LOGO_AREA, centred in Vitrum's box, which spans the free space
  * between the top bar and the row of games (so the logo sits halfway between them).
  */
-function fitLogo(logo: HTMLElement, found: Logo) {
-  const rect = logo.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return;
+function fitLogo(logo: HTMLElement, found: Logo, boxWidth: number) {
+  if (boxWidth <= 0) return;
   let width = Math.sqrt(LOGO_AREA * found.ratio);
   let height = width / found.ratio;
-  const shrink = Math.min(1, Math.min(LOGO_MAX_W, rect.width) / width, Math.min(LOGO_MAX_H, rect.height) / height);
+  const shrink = Math.min(1, Math.min(LOGO_MAX_W, boxWidth) / width, Math.min(LOGO_MAX_H, LOGO_BOX_H) / height);
   width *= shrink;
   height *= shrink;
   const [left, top, right, bottom] = found.box;
   const fullWidth = width / (right - left);
   const fullHeight = height / (bottom - top);
-  const x = rect.width / 2 - (left + (right - left) / 2) * fullWidth;
-  const y = rect.height / 2 - (top + (bottom - top) / 2) * fullHeight;
+  const x = boxWidth / 2 - (left + (right - left) / 2) * fullWidth;
+  const y = LOGO_BOX_H / 2 - (top + (bottom - top) / 2) * fullHeight;
   logo.style.setProperty("--amv-logo-size", `${fullWidth.toFixed(1)}px ${fullHeight.toFixed(1)}px`);
   logo.style.setProperty("--amv-logo-place", `${x.toFixed(1)}px ${y.toFixed(1)}px`);
 }
@@ -352,30 +399,48 @@ export function useLogos(on: boolean) {
   useEffect(() => {
     if (!on) return;
     let document: Document | null = null;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let cancel = () => {};
+    let waiting = false;
     const look = () => {
       try {
         document = mainDocument();
-        if (document) placeLogo(document);
+        // Looking is cheap; only when there is a logo to change does it wait for the next frame (see calm.ts).
+        if (waiting || !document || !nextLogo(document)) return;
+        const window = document;
+        waiting = true;
+        cancel = afterFrame(window, () => {
+          waiting = false;
+          try { placeLogo(window); } catch (error) { safety.failed("pages", error); }
+        });
       } catch (error) {
         safety.failed("pages", error);
       }
     };
-    const timer = setInterval(look, LOGO_MS);
-    return () => { clearInterval(timer); removeLogos(document); };
+    // Only home has the row to follow: on any other page, and over a game, nothing runs.
+    const stop = followPath(path => {
+      clearInterval(timer);
+      timer = path === HOME || !path ? setInterval(look, LOGO_MS) : undefined;
+      if (timer) look();
+    });
+    return () => { stop(); clearInterval(timer); cancel(); removeLogos(document); };
   }, [on]);
 }
 
-export function usePages(on: boolean) {
+/** Keeps one of Vitrum's sheets in Steam's main window while `on`. */
+function useMainSheet(on: boolean, key: string, build: () => string) {
   useEffect(() => {
     if (!on) return;
     let placed: Document | null = null;
+    let css = "";
     const check = () => {
       try {
         const document = mainDocument();
         if (!document) return;
-        if (placed && placed !== document) removeSheet(placed, KEY);
-        const css = sheet();
-        if (css) placeSheet(document, KEY, css);
+        if (placed && placed !== document) removeSheet(placed, key);
+        // Steam's names do not change while it runs, so the sheet is written once.
+        css = css || build();
+        if (css) placeSheet(document, key, css);
         placed = document;
       } catch (error) {
         safety.failed("pages", error);
@@ -383,7 +448,7 @@ export function usePages(on: boolean) {
     };
     check();
     const timer = setInterval(check, CHECK_MS);
-    return () => { clearInterval(timer); removeSheet(placed, KEY); };
+    return () => { clearInterval(timer); removeSheet(placed, key); };
   }, [on]);
 }
 
@@ -391,7 +456,8 @@ export function usePages(on: boolean) {
 export function Pages() {
   const settings = useSettings();
   const off = safety.useOff("pages");
-  usePages(settings.enabled && settings.pages && !off);
+  useMainSheet(settings.enabled && settings.pages && !off, KEY, pagesCss);
+  useMainSheet(settings.enabled && settings.transitions && !off, PAGE_KEY, transitionsCss);
   useLogos(settings.enabled && settings.pages && !off);
   useQuickStart(settings.enabled && settings.quick_start && !off);
   useQuietFriends(settings.enabled && settings.quiet_friends && !off);

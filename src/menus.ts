@@ -1,11 +1,13 @@
 import { Router } from "@decky/ui";
+import { gameInFront } from "./where";
+import { everyCalm } from "./calm";
 import { useEffect } from "react";
 import { Ink, backgroundAlong, inkFor } from "./contrast";
 import { useEntries } from "./entries";
 import { useMainPlugins } from "./mainplugins";
 import { usePluginTabs } from "./quicktabs";
 import { safety } from "./safety";
-import { MAIN_MENU, QUICK_ACCESS, ROOT, anyName, mainDocument, modules, pick, placeSheet, removeSheet, rule, rules, windowDocument } from "./steam";
+import { MAIN_MENU, QUICK_ACCESS, ROOT, anyName, flag, mainDocument, modules, pick, placeSheet, removeSheet, rule, rules, windowDocument } from "./steam";
 import { useSettings } from "./settings";
 
 // Glass for the STEAM menu (left) and the Quick Access menu (right): Steam's solid dark panels become
@@ -30,6 +32,7 @@ const CARD_GAP = 8;
 // Steam's bar is drawn in the STEAM menu's window over a game: the game's panel starts below it.
 const BAR_HEIGHT = 40;
 const RUNNING = "data-amv-running";
+const MOTION = "data-amv-motion";
 // On Steam's main window while the game itself is in front (not only running behind Steam's pages).
 export const IN_GAME = "data-amv-ingame";
 const SHADOW = "text-shadow: 0 1px 3px rgba(0, 0, 0, .55);";
@@ -58,6 +61,8 @@ const CARD = `border: 8px solid transparent !important; background-clip: padding
 // Closing, Steam slides each side menu out to its own side and hides its window about 0.3s later. Steam's
 // slide stays as it is; the menu fades out with it, gently, and the game's card leaves toward the menu's
 // side, so nothing vanishes at a stroke.
+// Opening, Steam's own slide takes 0.25 to 0.3s: Vitrum's part ends with it, so the menu is there as soon as it stops.
+const ENTER_MS = 300;
 const EXIT = "cubic-bezier(.4, 0, .2, 1)";
 const KEYFRAMES = `
 @keyframes amv-fade-out { from { opacity: 1; } to { opacity: 0; } }
@@ -96,7 +101,7 @@ ${strip} > * { transform: translateX(2px) !important; }`;
 export function mainMenuCss(): string {
   const css = rules(modules("Menu", "ItemOuter", "Item", "Active", "ActiveDot", "ItemLabel"), c => `
 .${c.Menu} { ${GLASS} ${CARD} ${SHADOW} }
-${c.Open ? `.${c.Menu}.${c.Open} { animation: amv-menu-in .55s ${GLIDE} backwards; }
+${c.Open ? `.${c.Menu}.${c.Open} { animation: amv-menu-in ${ENTER_MS}ms ${GLIDE} backwards; }
 body:not(:has(.${c.Open})) .${c.Menu} { animation: amv-fade-out .26s ${EXIT} forwards; }
 ${c.ScrollMask ? `body:not(:has(.${c.Open})) .${c.ScrollMask} { animation: amv-panel-out-left .26s ${EXIT} forwards; }` : ""}` : ""}
 .${c.Item}, .${c.Item}.gpfocus, .${c.Item}.${c.Active} { background: transparent !important; box-shadow: none !important; animation: none !important; }
@@ -119,7 +124,7 @@ body[${IN_GAME}] .${c.Item}.gpfocus .${c.ItemIcon} { filter: drop-shadow(0 0 3px
 ${c.FooterBoxShadow ? `.${c.FooterBoxShadow} { display: none !important; box-shadow: none !important; background: none !important; }` : ""}
 ${c.RunningAppIcon ? runningCss(c) : ""}
 ${c.ScrollMask ? `.${c.ScrollMask} { ${GLASS} background-image: none !important; ${CARD} overflow: hidden !important;
-  max-width: calc(100vw - 240px) !important; animation: amv-panel-in .55s ${GLIDE} backwards; }
+  max-width: calc(100vw - 240px) !important; animation: amv-panel-in ${ENTER_MS}ms ${GLIDE} backwards; }
 body[${RUNNING}] .${c.Menu} { margin-top: 0 !important; margin-bottom: 0 !important; height: 100vh !important; max-height: 100vh !important; }
 body[${RUNNING}] .${c.ScrollMask} { margin-top: ${BAR_HEIGHT}px !important; margin-bottom: 0 !important;
   height: calc(100vh - ${BAR_HEIGHT}px) !important; max-height: calc(100vh - ${BAR_HEIGHT}px) !important; }` : ""}
@@ -163,6 +168,21 @@ ${bar} + * { background: ${GAME_TINT} !important; border-radius: 24px !important
   overflow: hidden !important; }`;
 }
 
+/** Over a game, the on-screen keyboard's button at the foot of the tabs: a soft glass tile instead of Steam's square.
+ *  Steam pads only its top (6 px) and lets a full column squash it, which left the icon low in the tile. */
+function keyboardCss(c: Record<string, string>): string {
+  const key = `.${c.QuickAccessMenu} .${c.KeyboardButton}`;
+  return `${key} { background: rgba(255, 255, 255, .1) !important; border: none !important; outline: none !important; border-radius: 13px !important;
+  box-shadow: inset 0 0 0 1px ${LINE} !important; color: rgba(255, 255, 255, .7) !important; box-sizing: border-box !important;
+  display: flex !important; align-items: center; justify-content: center; overflow: hidden;
+  flex: 0 0 34px !important; height: 34px !important; padding: 0 !important; margin: 4px 0 3px -1px !important;
+  transition: background .2s ease, color .2s ease, box-shadow .2s ease, transform .3s ${SPRING}; }
+${key} svg { width: 24px !important; height: 24px !important; margin: 0 !important; }
+${key}.gpfocus, ${key}:hover { background: rgba(255, 255, 255, .24) !important; color: #fff !important; }
+${key}.gpfocus { box-shadow: inset 0 0 0 2px #fff !important; }
+${key}:active { transform: scale(.94); }`;
+}
+
 export function quickAccessCss(): string {
   const css = rules(modules("QuickAccessMenu", "Tab", "Selected", "Title"), c => `
 .${c.QuickAccessMenu} { ${QUICK_GLASS} ${CARD} overflow: hidden !important; ${SHADOW} }
@@ -170,11 +190,12 @@ export function quickAccessCss(): string {
   border-radius: 18px !important; padding-top: 5px !important; padding-bottom: 5px !important; }
 .${c.QuickAccessMenu} .${c.Title} .${c.Title} { background: none !important; box-shadow: none !important; border: none !important;
   border-radius: 0 !important; padding: 0 !important; }
-${c.Open ? `.${c.Open} .${c.QuickAccessMenu} { animation: amv-panel-in .55s ${GLIDE} backwards; }
+${c.Open ? `.${c.Open} .${c.QuickAccessMenu} { animation: amv-panel-in ${ENTER_MS}ms ${GLIDE} backwards; }
 body:not(:has(.${c.Open})) .${c.QuickAccessMenu} { animation: amv-panel-out-right .24s ${EXIT} forwards; }
 body > [${ROOT}] { transition: opacity .22s ease; }
 body:not(:has(.${c.Open})) > [${ROOT}] { opacity: 0; }` : ""}
 ${c.HeaderContainer ? gameQuickCss(c) : ""}
+${c.KeyboardButton ? keyboardCss(c) : ""}
 ${c.Tabs ? `.${c.Tabs} { background: transparent !important; } .${c.Tabs}::after { display: none !important; }` : ""}
 .${c.Tab}, .${c.Tab}.${c.Selected}, .${c.Tab}.gpfocus { background: transparent !important; box-shadow: none !important; }
 .${c.Tab} { color: rgba(255, 255, 255, .55) !important; ${MOVE} }
@@ -182,7 +203,7 @@ ${c.Tabs ? `.${c.Tabs} { background: transparent !important; } .${c.Tabs}::after
 .${c.Tab}.${c.Selected} { color: rgba(255, 255, 255, .92) !important; }
 .${c.Tab} { transform-origin: center !important; overflow: visible !important; }
 .${c.Tab}.gpfocus { color: #fff !important; transform: scale(1.06); filter: drop-shadow(0 0 4px rgba(255, 255, 255, .4)); }
-.${c.Tab} { animation: amv-tab-in .35s ${EASE} both; }
+.${c.Tab} { animation: amv-tab-in .22s ${EASE} both; }
 .${c.QuickAccessMenu} .DialogButton { background: rgba(255, 255, 255, .1) !important; color: rgba(255, 255, 255, .85) !important;
   border: none !important; box-shadow: none !important; border-radius: 999px !important;
   transition: background .2s ease, color .2s ease, transform .25s ${EASE}; }
@@ -277,13 +298,16 @@ export function contextMenuCss(): string {
 
 /**
  * Steam's confirmation windows (restart, shut down, delete…): a rounded glass card; the chosen button is a
- * white pill, the others glass. They carry Steam's readable class names, so no lookup is needed.
+ * white pill, the others glass. One taller than the screen scrolls. They carry Steam's readable class names, so no lookup is needed.
  */
 function dialogCss(): string {
   return `
 .GenericDialogBase.DialogContent { background: rgba(24, 26, 30, .88) !important; border: 1px solid ${LINE} !important;
   border-radius: 24px !important; box-shadow: 0 18px 50px rgba(0, 0, 0, .45) !important; backdrop-filter: blur(24px);
-  overflow: hidden; animation: amv-card-in .3s ${EASE} both; }
+  overflow: hidden auto !important; scroll-padding: 24px; scrollbar-width: none; animation: amv-card-in .3s ${EASE} both; }
+/* Its buttons keep their room below at the end of the scroll; a shorter window has that room already. */
+.GenericConfirmDialog .DialogFooter { position: relative; }
+.GenericConfirmDialog .DialogFooter::after { content: ""; position: absolute; top: 100%; left: 0; width: 1px; height: 24px; pointer-events: none; }
 .GenericDialogBase .DialogButton { background: rgba(255, 255, 255, .1) !important; color: rgba(255, 255, 255, .75) !important;
   border-radius: 999px !important; border: none !important; box-shadow: none !important;
   transition: background .2s ease, color .2s ease, transform .25s ${EASE}; }
@@ -294,18 +318,22 @@ function dialogCss(): string {
 }
 
 function optionsCss(): string {
+  const description = pick(modules("OptionLabel", "OptionDescription"), "OptionDescription");
   return rules(modules("BasicContextMenuModal", "BasicContextMenuContainer", "contextMenuItem"), c => `
 .${c.BasicContextMenuContainer} { background: rgba(24, 26, 30, .82) !important; border: 1px solid rgba(255, 255, 255, .1) !important;
   border-radius: 18px !important; overflow: hidden !important; box-shadow: 0 18px 50px rgba(0, 0, 0, .45) !important;
   backdrop-filter: blur(24px); padding: 8px 0 !important; animation: amv-card-in .3s ${EASE} both; }
 ${c.contextMenuContents ? `.${c.contextMenuContents} { background: transparent !important; }` : ""}
 .${c.contextMenuItem} { background: transparent !important; box-shadow: none !important; ${DIM}
-  padding-left: 22px !important; margin-top: 0 !important; margin-bottom: 0 !important;
+  padding-left: 22px !important; padding-right: 30px !important; margin-top: 0 !important; margin-bottom: 0 !important;
   transform-origin: left center; transition: color .22s ease, transform .4s ${SPRING}, text-shadow .22s ease; }
 .${c.contextMenuItem}.gpfocus, .${c.contextMenuItem}:hover${c.Focused ? `, .${c.contextMenuItem}.${c.Focused}` : ""} {
   color: #fff !important; ${SWELL} text-shadow: 0 0 10px rgba(255, 255, 255, .45); }
+/* Steam writes the chosen one's text dark, for its white box: with no box, every line of it takes the option's own colour. */
+.${c.contextMenuItem} :is(div, span) { color: inherit !important; }
 ${c.Destructive ? `.${c.contextMenuItem}.${c.Destructive} { color: rgba(255, 150, 150, .7) !important; }
 .${c.contextMenuItem}.${c.Destructive}.gpfocus { color: #ffb0b0 !important; }` : ""}
+${description ? `.${c.contextMenuItem} ${description} { opacity: .7; }` : ""}
 ${c.ContextMenuSeparator ? `.${c.ContextMenuSeparator} { background: rgba(255, 255, 255, .1) !important; height: 1px !important; margin: 6px 20px !important; border: none !important; }` : ""}
 ${c.BasicContextMenuHeader ? `.${c.BasicContextMenuHeader} { color: rgba(255, 255, 255, .92) !important; font-weight: 600;
   font-size: 1.15em !important; margin-bottom: 13px !important; }` : ""}
@@ -334,7 +362,9 @@ ${item} svg { opacity: .8; }
 ${item}.${c.Active} { background: rgba(255, 255, 255, .1) !important; color: #fff !important;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12) !important; }
 ${item}.gpfocus, ${item}:focus { background: #fff !important; color: #0a0a0c !important; transform: scale(1.02); }
-${item}.gpfocus svg { opacity: 1; }
+${item}.gpfocus svg, ${item}:focus svg { opacity: 1; color: #0a0a0c !important; }
+/* Some of Steam's icons are drawn in white outright: on the white pill they vanished. */
+${item}:is(.gpfocus, :focus) svg :is([fill="white" i], [fill="#fff" i], [fill="#ffffff" i]) { fill: #0a0a0c !important; }
 ${separator ? `${dialog} .${separator} { background: rgba(255, 255, 255, .08) !important; height: 1px !important; margin-left: 24px !important;
   margin-right: 24px !important; }` : ""}
 ${dialog} .SettingsDialogSubHeader { color: rgba(255, 255, 255, .55) !important; font-weight: 600 !important; letter-spacing: .02em; }
@@ -378,7 +408,8 @@ function gameBackdropCss(): string {
  * Steam's volume popup: no box, only its icon and a line, low in the middle of the screen, where it rises in
  * and sinks away. A soft shadow keeps both readable; over a bright part of Steam's screen (see
  * useVolumeInk) they turn near-black. (The popup Steam floats in other places, marked Floating, keeps its
- * look.)
+ * look.) Away, it must stay inside the screen: 2px below the edge were enough for Steam to scroll the whole
+ * interface up when a field took the focus, and nothing scrolled it back.
  */
 const VOLUME_WIDTH = 320;
 const VOLUME_BOTTOM = 26;
@@ -392,7 +423,7 @@ function volumeCss(): string {
     return `${popin} { top: auto !important; bottom: ${VOLUME_BOTTOM}px !important; left: calc(50% - ${VOLUME_WIDTH / 2}px) !important;
   width: ${VOLUME_WIDTH}px !important; background: transparent !important; box-shadow: none !important; border-radius: 0 !important;
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .7)); transition: transform .4s ${GLIDE}, opacity .3s ease, filter .6s ease !important; }
-${popin}.${v.VolumePopinHidden} { transform: translateY(28px) !important; opacity: 0 !important; }
+${popin}.${v.VolumePopinHidden} { transform: translateY(${VOLUME_BOTTOM - 4}px) !important; opacity: 0 !important; }
 ${popin} svg { color: #fff !important; fill: #fff; transition: color .6s ease, fill .6s ease; }
 ${dark} { filter: drop-shadow(0 1px 3px rgba(255, 255, 255, .5)); }
 ${dark} svg { color: #101114 !important; fill: #101114; }
@@ -403,7 +434,7 @@ body ${dark} ${track} { --left-track-color: #101114; background-color: rgba(0, 0
   });
 }
 
-const VOLUME_LOOK_MS = 800;
+const VOLUME_LOOK_MS = 1000;
 
 /**
  * Reads what Steam's screen shows where the volume popup appears and marks the main window when it is
@@ -416,6 +447,7 @@ function useVolumeInk(on: boolean) {
     let ink: Ink = "light";
     let marked: Document | null = null;
     const look = () => {
+      if (gameInFront()) return;
       const document = mainDocument();
       if (!document?.body) return;
       marked = document;
@@ -423,25 +455,16 @@ function useVolumeInk(on: boolean) {
       const height = document.defaultView?.innerHeight ?? 0;
       const y = height - VOLUME_BOTTOM - 17;
       ink = inkFor(backgroundAlong(document, [[width / 2 - 110, y], [width / 2, y], [width / 2 + 110, y]], skip), ink);
-      if (ink === "dark") document.body.setAttribute(VOLUME_INK, "dark");
-      else document.body.removeAttribute(VOLUME_INK);
+      if (ink === "light") document.body.removeAttribute(VOLUME_INK);
+      else if (document.body.getAttribute(VOLUME_INK) !== ink) document.body.setAttribute(VOLUME_INK, ink);
     };
     look();
-    const timer = setInterval(look, VOLUME_LOOK_MS);
+    const rest = everyCalm(mainDocument, VOLUME_LOOK_MS, look);
     return () => {
-      clearInterval(timer);
+      rest();
       try { marked?.body?.removeAttribute(VOLUME_INK); } catch { /* window gone */ }
     };
   }, [on]);
-}
-
-function gameInFront(): boolean {
-  try {
-    const store = Router as unknown as { WindowStore?: { GamepadUIMainWindowInstance?: { m_history?: { location?: { pathname?: string } } } } };
-    return !!store.WindowStore?.GamepadUIMainWindowInstance?.m_history?.location?.pathname?.startsWith("/apprunning");
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -456,33 +479,50 @@ function gameRunning(): boolean {
   try { return !!(Router as unknown as { MainRunningApp?: unknown })?.MainRunningApp; } catch { return false; }
 }
 
+const sheets = new Map<string, string>();
+
+/** Steam's names do not change while it runs: each sheet is written once and kept. */
+function once(key: string, build: () => string): () => string {
+  return () => {
+    const kept = sheets.get(key);
+    if (kept) return kept;
+    const text = build();
+    if (text) sheets.set(key, text);
+    return text;
+  };
+}
+
 /** Keeps the glass sheets in both menu windows while `on`; takes them out when it stops. */
 export function useMenus(on: boolean, glassSettings = false) {
   useEffect(() => {
     if (!on) return;
     const places: Array<[() => Document | null, () => string]> = [
-      [() => windowDocument(MAIN_MENU), () => mainMenuCss() + footerCss()],
-      [() => windowDocument(QUICK_ACCESS), () => quickAccessCss() + footerCss()],
-      [mainDocument, () => contextMenuCss() + placeholderCss() + gameBackdropCss() + volumeCss() + (glassSettings ? settingsCss() : "")],
+      [() => windowDocument(MAIN_MENU), once("main", () => mainMenuCss() + footerCss())],
+      [() => windowDocument(QUICK_ACCESS), once("quick", () => quickAccessCss() + footerCss())],
+      [mainDocument, once(glassSettings ? "steam+settings" : "steam",
+        () => contextMenuCss() + placeholderCss() + gameBackdropCss() + volumeCss() + (glassSettings ? settingsCss() : ""))],
     ];
     const touched = new Set<Document>();
+    const dress = (document: Document, text: string) => {
+      placeSheet(document, KEY, text);
+      touched.add(document);
+      flag(document.body, MOTION, true);
+      flag(document.body, RUNNING, gameRunning());
+      flag(document.body, IN_GAME, gameInFront());
+    };
     const check = () => {
-      try {
-        for (const [find, css] of places) {
+      for (const [find, css] of places) {
+        // Each window on its own: one that is closing does not leave the others without their glass.
+        try {
           const document = find();
-          const text = document && css();
-          if (!document || !text) continue;
-          placeSheet(document, KEY, text);
-          document.body?.setAttribute("data-amv-motion", "");
-          if (gameRunning()) document.body?.setAttribute(RUNNING, "");
-          else document.body?.removeAttribute(RUNNING);
-          if (gameInFront()) document.body?.setAttribute(IN_GAME, "");
-          else document.body?.removeAttribute(IN_GAME);
-          touched.add(document);
+          const text = document?.body && css();
+          if (document && text) dress(document, text);
+        } catch (error) {
+          safety.failed("menus", error);
         }
-      } catch (error) {
-        safety.failed("menus", error);
       }
+      // Windows Steam has closed are let go.
+      for (const document of touched) if (!document.defaultView) touched.delete(document);
     };
     check();
     const timer = setInterval(check, CHECK_MS);
@@ -491,9 +531,7 @@ export function useMenus(on: boolean, glassSettings = false) {
       for (const document of touched) {
         removeSheet(document, KEY);
         try {
-          document.body?.removeAttribute("data-amv-motion");
-          document.body?.removeAttribute(RUNNING);
-          document.body?.removeAttribute(IN_GAME);
+          for (const mark of [MOTION, RUNNING, IN_GAME]) flag(document.body, mark, false);
         } catch { /* window gone */ }
       }
     };

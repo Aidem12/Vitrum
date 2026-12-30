@@ -1,4 +1,4 @@
-import { classMap, findSP, getGamepadNavigationTrees } from "@decky/ui";
+import { classMap, findSP, getGamepadNavigationTrees, getReactRoot } from "@decky/ui";
 import { KNOWN } from "./known";
 
 // Reaching Steam's interface by the readable names of its styles (Menu, Item, Clock, BatteryIcon…).
@@ -21,7 +21,11 @@ import { KNOWN } from "./known";
 // rule is written once per matching module.
 
 export const ROOT = "data-amv-root";
-const MARKS = ["data-amv-entry", "data-amv-hidden", "data-amv-logo", "data-amv-running", "data-amv-motion", "data-amv-library", "data-amv-volume-ink"];
+const MARKS = ["data-amv-entry", "data-amv-hidden", "data-amv-logo", "data-amv-running", "data-amv-ingame", "data-amv-motion", "data-amv-library",
+  "data-amv-volume-ink", "data-amv-bar-elsewhere"];
+
+// Values Vitrum sets on them.
+const VALUES = ["--amv-logo", "--amv-room"];
 
 export type ClassModule = Record<string, string>;
 
@@ -64,10 +68,18 @@ function everyModule(): ClassModule[] {
   return pool;
 }
 
-/** Every Steam style module that has all of `keys`. */
+const found = new Map<string, ClassModule[]>();
+
+/** Every Steam style module that has all of `keys` (looked up once: the modules do not change while Steam runs). */
 export function modules(...keys: string[]): ClassModule[] {
   try {
-    return everyModule().filter(module => keys.every(key => typeof module[key] === "string"));
+    const id = keys.join();
+    const known = found.get(id);
+    if (known) return known;
+    const all = everyModule();
+    const list = all.filter(module => keys.every(key => typeof module[key] === "string"));
+    if (all.length) found.set(id, list);
+    return list;
   } catch {
     return [];
   }
@@ -129,6 +141,41 @@ export function windowDocument(id: string): Document | null {
   }
 }
 
+type Fiber = { tag?: number; child?: Fiber | null; sibling?: Fiber | null; stateNode?: { containerInfo?: Node } | null };
+// React's own number for "drawn into another place" (a portal), stable since it exists.
+const PORTAL = 4;
+const TOAST_WINDOW = "notificationtoasts";
+const MAX_FIBERS = 40_000;
+let toasts: Document | null = null;
+
+/**
+ * The window of Steam's notifications. It is in none of Steam's lists of windows and takes no gamepad, so it is
+ * found through React, as the place a part of Steam's interface is drawn into, and remembered while it lives.
+ */
+export function toastDocument(): Document | null {
+  if (toasts?.defaultView) return toasts;
+  toasts = null;
+  try {
+    const root = document.getElementById("root");
+    const stack: Fiber[] = root ? [getReactRoot(root) as unknown as Fiber].filter(Boolean) : [];
+    for (let seen = 0; stack.length && seen < MAX_FIBERS; seen++) {
+      const fiber = stack.pop()!;
+      const place = fiber.tag === PORTAL ? fiber.stateNode?.containerInfo?.ownerDocument : null;
+      if (place?.title?.startsWith(TOAST_WINDOW)) return (toasts = place);
+      if (fiber.sibling) stack.push(fiber.sibling);
+      if (fiber.child) stack.push(fiber.child);
+    }
+  } catch { /* another React, or no page yet */ }
+  return null;
+}
+
+/** Puts or takes a mark on one of Steam's elements, touching the page only when that changes something. */
+export function flag(element: Element | null | undefined, name: string, on: boolean) {
+  if (!element || element.hasAttribute(name) === on) return;
+  if (on) element.setAttribute(name, "");
+  else element.removeAttribute(name);
+}
+
 /** Puts (or updates) Vitrum's style sheet `key` in a window. */
 export function placeSheet(document: Document, key: string, css: string) {
   const head = document.head ?? document.documentElement;
@@ -147,7 +194,7 @@ export function removeSheet(document: Document | null | undefined, key: string) 
 
 /** Everything Vitrum added to every window goes away (used when the plugin stops). */
 export function removeEverything() {
-  for (const document of [mainDocument(), windowDocument(MAIN_MENU), windowDocument(QUICK_ACCESS)]) {
+  for (const document of [mainDocument(), windowDocument(MAIN_MENU), windowDocument(QUICK_ACCESS), toastDocument()]) {
     try {
       document?.querySelectorAll(`[${ROOT}]`).forEach(element => element.remove());
       // Marks Vitrum leaves on Steam's own elements.
@@ -155,7 +202,7 @@ export function removeEverything() {
         document?.querySelectorAll(`[${mark}]`).forEach(element => element.removeAttribute(mark));
       }
       document?.querySelectorAll(`[style*="--amv-"]`).forEach(element => {
-        (element as HTMLElement).style.removeProperty("--amv-logo");
+        for (const name of VALUES) (element as HTMLElement).style.removeProperty(name);
       });
     } catch { /* window gone */ }
   }
