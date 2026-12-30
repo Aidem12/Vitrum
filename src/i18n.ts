@@ -2,7 +2,9 @@
 
 const en = {
   enabled: "Vitrum",
+  look: "Look",
   topBar: "Top bar",
+  more: "More",
   clock: "Clock",
   date: "Date",
   game: "Running game",
@@ -38,7 +40,9 @@ const en = {
 
 const es: typeof en = {
   enabled: "Vitrum",
+  look: "Diseño",
   topBar: "Barra superior",
+  more: "Más",
   clock: "Hora",
   date: "Fecha",
   game: "Juego abierto",

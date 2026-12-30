@@ -4,7 +4,7 @@ import { NAV_ATTRIBUTE, STEAM_BUTTON, buttons, steamButtons, useBarNav } from ".
 import { createPortal } from "react-dom";
 import { afterFrame, everyCalm } from "./calm";
 import { Ink, backgroundAlong, inkFor, shadeFor } from "./contrast";
-import { BAR_EDGE, ELSEWHERE, LIBRARY, Place, TopChoice, chipYieldCss, findPlace, headerCss, setRoom } from "./native";
+import { BAR_EDGE, ELSEWHERE, LIBRARY, Place, TopChoice, barYieldCss, chipYieldCss, findPlace, headerCss, setRoom } from "./native";
 import { isLibrary } from "./paths";
 import { useSettings } from "./settings";
 import { CSS } from "./styles";
@@ -711,7 +711,7 @@ function BarHost({ document, main, relay, quick = false }: { document: Document;
   const game = useGameQuick();
   useEffect(() => {
     if (!document?.body) return;
-    placeSheet(document, "bar", CSS + chipYieldCss());
+    placeSheet(document, "bar", CSS + chipYieldCss() + barYieldCss());
     const element = document.createElement("div");
     element.setAttribute(ROOT, "");
     document.body.appendChild(element);

@@ -104,6 +104,10 @@ export const KNOWN: KnownModule[] = [
     classes: { LowBattery: "zSXWjqCEvAc-", ReallyLow: "eG7OqHwetAs-", LowBatteryGauge: "bxZ7ODc70ns-", LowDiskSpace: "icl8saCuPRw-", HardDrive: "_5LGa8rKPxQA-", Text: "-yXLRMT9VYI-" },
   },
   {
+    // One choice of a drop-down list: its name and the line under it.
+    classes: { OptionLabel: "_3L1VI5GIie4-", OptionDescription: "YPbcZU2JQOg-" },
+  },
+  {
     // Steam's progress bar.
     classes: { ProgressBar: "SdxWUK9cfZk-", Percent: "HdqP7qEXraE-" },
   },

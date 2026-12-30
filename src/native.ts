@@ -144,6 +144,15 @@ export function chipYieldCss(): string {
   return when.length ? `${when.map(condition => `${condition} .amv-chip`).join(",\n")} { ${away} }` : "";
 }
 
+/**
+ * Steam fades its bar out where a picture or a video fills the screen (its screenshot viewer), and says how much on
+ * the bar itself: Vitrum's items go and come back with it.
+ */
+export function barYieldCss(): string {
+  return rules(headers(), c => `body:has(.${c.Header}[style*="--gamepadui-header-opacity: 0;"]) :is(.amv-bar, .amv-chip) {
+  opacity: 0 !important; visibility: hidden; pointer-events: none; transition: opacity .25s ease, visibility 0s .25s; }`);
+}
+
 export type Place = { top: number; height: number; right: number };
 
 /** Where Vitrum draws its items: the right end of Steam's bar, in the room kept for them. Null when not found. */

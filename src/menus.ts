@@ -318,18 +318,22 @@ function dialogCss(): string {
 }
 
 function optionsCss(): string {
+  const description = pick(modules("OptionLabel", "OptionDescription"), "OptionDescription");
   return rules(modules("BasicContextMenuModal", "BasicContextMenuContainer", "contextMenuItem"), c => `
 .${c.BasicContextMenuContainer} { background: rgba(24, 26, 30, .82) !important; border: 1px solid rgba(255, 255, 255, .1) !important;
   border-radius: 18px !important; overflow: hidden !important; box-shadow: 0 18px 50px rgba(0, 0, 0, .45) !important;
   backdrop-filter: blur(24px); padding: 8px 0 !important; animation: amv-card-in .3s ${EASE} both; }
 ${c.contextMenuContents ? `.${c.contextMenuContents} { background: transparent !important; }` : ""}
 .${c.contextMenuItem} { background: transparent !important; box-shadow: none !important; ${DIM}
-  padding-left: 22px !important; margin-top: 0 !important; margin-bottom: 0 !important;
+  padding-left: 22px !important; padding-right: 30px !important; margin-top: 0 !important; margin-bottom: 0 !important;
   transform-origin: left center; transition: color .22s ease, transform .4s ${SPRING}, text-shadow .22s ease; }
 .${c.contextMenuItem}.gpfocus, .${c.contextMenuItem}:hover${c.Focused ? `, .${c.contextMenuItem}.${c.Focused}` : ""} {
   color: #fff !important; ${SWELL} text-shadow: 0 0 10px rgba(255, 255, 255, .45); }
+/* Steam writes the chosen one's text dark, for its white box: with no box, every line of it takes the option's own colour. */
+.${c.contextMenuItem} :is(div, span) { color: inherit !important; }
 ${c.Destructive ? `.${c.contextMenuItem}.${c.Destructive} { color: rgba(255, 150, 150, .7) !important; }
 .${c.contextMenuItem}.${c.Destructive}.gpfocus { color: #ffb0b0 !important; }` : ""}
+${description ? `.${c.contextMenuItem} ${description} { opacity: .7; }` : ""}
 ${c.ContextMenuSeparator ? `.${c.ContextMenuSeparator} { background: rgba(255, 255, 255, .1) !important; height: 1px !important; margin: 6px 20px !important; border: none !important; }` : ""}
 ${c.BasicContextMenuHeader ? `.${c.BasicContextMenuHeader} { color: rgba(255, 255, 255, .92) !important; font-weight: 600;
   font-size: 1.15em !important; margin-bottom: 13px !important; }` : ""}

@@ -92,7 +92,7 @@ The song shows on the home screen only, and steps aside while a side menu or an 
   the game settings along the bottom; going down reaches activity / your stuff / community / info. Play is
   one white piece with its arrow (the only solid white element), the other buttons and sections are glass.
 
-Each part has its own switch in Vitrum's panel.
+Each part has its own switch in Vitrum's panel, whose parts are folded (opening one folds the others).
 
 ## How it stays safe
 

@@ -25,7 +25,7 @@ export const CSS = `
   color: #fff; font-family: "Motiva Sans", Inter, system-ui, sans-serif; text-shadow: 0 1px 3px rgba(0, 0, 0, .45);
   font-size: 15px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 /* Every button is a box of its own, with the same room to the next: none covers another, chosen or not. */
-.amv-bar { gap: 8px; padding: 0; animation: amv-in .3s cubic-bezier(.2, .8, .2, 1) both; }
+.amv-bar { gap: 8px; padding: 0; animation: amv-in .3s cubic-bezier(.2, .8, .2, 1) backwards; }
 .amv-shade { position: absolute; inset: -6px -18px -6px -26px; z-index: -1; border-radius: 999px;
   background: radial-gradient(closest-side, rgba(255, 255, 255, var(--amv-glow, 0)), rgba(255, 255, 255, 0)),
     radial-gradient(closest-side, rgba(0, 0, 0, var(--amv-shade, .22)), rgba(0, 0, 0, 0));
@@ -42,7 +42,7 @@ export const CSS = `
 .amv-bar.amv-tighter .amv-date { display: none; }
 /* Over a bright background the bar's ink turns near-black, with a light shade instead of a dark one; every
    part eases over to it. */
-.amv-bar { transition: color .6s ease, text-shadow .6s ease, gap .35s ease, --amv-shade .6s ease, --amv-glow .6s ease; }
+.amv-bar { transition: color .6s ease, text-shadow .6s ease, gap .35s ease, opacity .25s ease, --amv-shade .6s ease, --amv-glow .6s ease; }
 .amv-date, .amv-dot, .amv-download-arrow { transition: color .6s ease, background .6s ease, box-shadow .6s ease, border-color .6s ease; }
 .amv-battery-icon, .amv-bell svg { transition: filter .6s ease; }
 .amv-bar.amv-ink-dark { color: #101114; text-shadow: 0 1px 2px rgba(255, 255, 255, .35); }

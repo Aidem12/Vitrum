@@ -1,36 +1,44 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 // The clock as an odometer: each digit is a column of numbers that rolls up to the next one. A digit
-// always rolls forward (9 to 0 keeps going up through a second set of digits, then quietly jumps back
-// to the first set), so every change reads as time moving on. Other characters (":", "AM") stay put.
+// always rolls forward (9 to 0 keeps going up through a second set of digits), so every change
+// reads as time moving on. Other characters (":", "AM") stay put.
 
 const DIGITS = Array.from({ length: 20 }, (_, index) => String(index % 10));
 
 // A little longer than the roll itself (.75s, see styles.ts).
 const ROLL_MS = 800;
 
+/**
+ * At rest a digit is only its own number, with no column and no shift: a shift rarely lands on a whole pixel of the
+ * screen, and each digit was rounded to another height (the 3 of 32 sat a pixel lower than the 2). The column is
+ * there only while it rolls.
+ */
 function Digit({ value }: { value: number }) {
-  const [place, setPlace] = useState(value);
-  const [moving, setMoving] = useState(false);
+  // Where the column stands and where it goes, while it rolls.
+  const [roll, setRoll] = useState<{ from: number; to: number; going: boolean } | null>(null);
   const last = useRef(value);
+  const strip = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    if (value === last.current) return;
-    // Forward only: a smaller digit is reached through the second set.
-    setMoving(true);
-    setPlace(value > last.current ? value : value + 10);
+    const from = last.current;
+    if (value === from) return;
     last.current = value;
+    // Forward only: a smaller digit is reached through the second set.
+    setRoll({ from, to: value > from ? value : value + 10, going: false });
+    const timer = setTimeout(() => setRoll(null), ROLL_MS);
+    return () => clearTimeout(timer);
   }, [value]);
-  const settle = () => {
-    setMoving(false);
-    setPlace(last.current);
-  };
+  useLayoutEffect(() => {
+    if (!roll || roll.going) return;
+    // The column is laid out where it stands before it is told where to go, so it rolls there.
+    void strip.current?.offsetHeight;
+    setRoll({ ...roll, going: true });
+  }, [roll]);
+  if (!roll) return <span className="amv-odo-digit">{value}</span>;
   return (
     <span className="amv-odo-digit">
-      <span
-        className={moving ? "amv-odo-strip amv-odo-moving" : "amv-odo-strip"}
-        style={{ transform: `translateY(${-place * 5}%)` }}
-        onTransitionEnd={settle}
-      >
+      <span className={roll.going ? "amv-odo-strip amv-odo-moving" : "amv-odo-strip"} ref={strip}
+        style={{ transform: `translateY(${-(roll.going ? roll.to : roll.from) * 5}%)` }}>
         {DIGITS.map((digit, index) => <span key={index}>{digit}</span>)}
       </span>
     </span>

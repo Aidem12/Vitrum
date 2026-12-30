@@ -32,6 +32,9 @@ Decky Loader plugin that restyles Steam Deck Gaming Mode. Owner: Aidem12.
 - `src/native.ts`: takes out Steam's header items Vitrum replaces and the game search (keeping room for Vitrum's
   at the bar's end), styles the bar's buttons when chosen, finds that place, and says when the song
   chip steps aside (search, side menus, options menus, volume, any page but home).
+- Steam says on its header how visible it is (`--gamepadui-header-opacity`, 0 in the screenshot viewer): the bar follows it
+  (`barYieldCss` in `native.ts`).
+- `src/odometer.tsx`: rolling digits. At rest a digit has no transform: shifted, each one was rounded to another pixel.
 - `src/barnav.ts`: the top bar with the D-pad, Vitrum's buttons and Steam's own clickable ones (Up from the home row, Left/Right, A, Down/B), following
   Steam's gamepad events before the focused element gets them, in the main window and both side menus. Steam still
   focuses the bar buttons Vitrum hides (`display: none` does not stop its navigation, and gives no `focusin`):

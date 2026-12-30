@@ -1,6 +1,6 @@
 import { definePlugin, routerHook } from "@decky/api";
 import { ButtonItem, DialogButton, Field, Focusable, PanelSection, PanelSectionRow, ToggleField, staticClasses } from "@decky/ui";
-import { CSSProperties, ComponentType, useState } from "react";
+import { CSSProperties, ComponentType, ReactNode, useState } from "react";
 import { IoChevronDown, IoChevronForward, IoChevronUp, IoSparklesOutline } from "react-icons/io5";
 import { TOP_ITEMS, TopItem } from "./api";
 import { strings } from "./i18n";
@@ -70,14 +70,36 @@ function OrderList({ side, ids }: { side: Side; ids: string[] }) {
   </PanelSectionRow>)}</>;
 }
 
+/** The one open part of the panel ("" when all are folded). Opening one folds the others, so the panel stays short. */
+type Folds = { open: string; toggle: (id: string) => void };
+
+/** A title that unfolds what is under it. */
+function Fold({ id, title, folds, children }: { id: string; title: string; folds: Folds; children?: ReactNode }) {
+  const open = folds.open === id;
+  return <>
+    <PanelSectionRow>
+      <ButtonItem layout="below" onClick={() => folds.toggle(id)}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
+          <span>{title}</span>
+          {open ? <IoChevronDown /> : <IoChevronForward />}
+        </div>
+      </ButtonItem>
+    </PanelSectionRow>
+    {open && children}
+  </>;
+}
+
+function Switch({ label, on, change }: { label: string; on: boolean; change: (on: boolean) => void }) {
+  return <PanelSectionRow><ToggleField label={label} checked={on} onChange={change} /></PanelSectionRow>;
+}
+
 /**
- * One side menu: its own entries (on = shown) and then every plugin (on = added to that menu). Folded
- * away until asked for, so the panel stays short; the title counts what differs from Steam.
+ * One side menu: its own entries (on = shown) and then every plugin (on = added to that menu). The title
+ * counts what differs from Steam.
  */
-function SidePanel({ side }: { side: Side }) {
+function SidePanel({ side, folds }: { side: Side; folds: Folds }) {
   const settings = useSettings();
-  const [open, setOpen] = useState(false);
-  const [ordering, setOrdering] = useState(false);
+  const open = folds.open === side.hidden;
   const hidden = settings[side.hidden];
   const added = settings[side.plugins];
   const showEntry = (key: string, visible: boolean) => {
@@ -92,43 +114,23 @@ function SidePanel({ side }: { side: Side }) {
   const changes = hidden.length + added.length;
   const ids = shownInOrder(side, hidden, added, settings[side.order]);
   return <PanelSection>
-    <PanelSectionRow>
-      <ButtonItem layout="below" onClick={() => setOpen(!open)}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-          <span>{side.title}{changes ? ` · ${changes}` : ""}</span>
-          {open ? <IoChevronDown /> : <IoChevronForward />}
-        </div>
-      </ButtonItem>
-    </PanelSectionRow>
-    {open && <>
-      {side.entries.filter(key => !NEVER_HIDDEN.includes(key)).map(key => <PanelSectionRow key={`e-${key}`}>
-        <ToggleField label={side.labels[key] ?? key} checked={!hidden.includes(key)}
-          onChange={visible => showEntry(key, visible)} />
-      </PanelSectionRow>)}
+    <Fold id={side.hidden} title={`${side.title}${changes ? ` · ${changes}` : ""}`} folds={folds}>
+      {side.entries.filter(key => !NEVER_HIDDEN.includes(key)).map(key =>
+        <Switch key={`e-${key}`} label={side.labels[key] ?? key} on={!hidden.includes(key)} change={visible => showEntry(key, visible)} />)}
       {plugins.length > 0 && <PanelSectionRow><div className={staticClasses.PanelSectionTitle}>{strings().plugins}</div></PanelSectionRow>}
-      {plugins.map(name => <PanelSectionRow key={`p-${name}`}>
-        <ToggleField label={name} checked={added.includes(name)}
-          onChange={on => addPlugin(name, on)} />
-      </PanelSectionRow>)}
-    </>}
-    {ids.length > 1 && <PanelSectionRow>
-      <ButtonItem layout="below" onClick={() => setOrdering(!ordering)}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-          <span>{strings().order}</span>
-          {ordering ? <IoChevronDown /> : <IoChevronForward />}
-        </div>
-      </ButtonItem>
-    </PanelSectionRow>}
-    {ordering && ids.length > 1 && <OrderList side={side} ids={ids} />}
+      {plugins.map(name =>
+        <Switch key={`p-${name}`} label={name} on={added.includes(name)} change={on => addPlugin(name, on)} />)}
+    </Fold>
+    {ids.length > 1 && <Fold id={side.order} title={strings().order} folds={folds}><OrderList side={side} ids={ids} /></Fold>}
   </PanelSection>;
 }
 
-function MenuEntries() {
+function MenuEntries({ folds }: { folds: Folds }) {
   const t = strings();
   return <>
-    <SidePanel side={{ title: t.rightPanel, entries: [...QUICK_ENTRIES, "999"], labels: { ...t.quick, "999": "Decky" }, hidden: "hide_quick",
+    <SidePanel folds={folds} side={{ title: t.rightPanel, entries: [...QUICK_ENTRIES, "999"], labels: { ...t.quick, "999": "Decky" }, hidden: "hide_quick",
       plugins: "quick_plugins", order: "order_quick" }} />
-    <SidePanel side={{ title: t.leftPanel, entries: MAIN_ENTRIES, labels: t.main, hidden: "hide_main", plugins: "main_plugins",
+    <SidePanel folds={folds} side={{ title: t.leftPanel, entries: MAIN_ENTRIES, labels: t.main, hidden: "hide_main", plugins: "main_plugins",
       order: "order_main", before: "power" }} />
   </>;
 }
@@ -136,6 +138,8 @@ function MenuEntries() {
 function Panel() {
   const t = strings();
   const settings = useSettings();
+  const [open, setOpen] = useState("");
+  const folds: Folds = { open, toggle: id => setOpen(open === id ? "" : id) };
   const barOff = safety.useOff("topbar");
   const menusOff = safety.useOff("menus");
   const pagesOff = safety.useOff("pages");
@@ -155,58 +159,27 @@ function Panel() {
       </PanelSectionRow>}
     </PanelSection>
     {settings.enabled && <PanelSection>
-      <PanelSectionRow>
-        <ToggleField label={t.menus} checked={settings.menus}
-          onChange={menus => void updateSettings({ menus })} />
-      </PanelSectionRow>
-      {settings.menus && <PanelSectionRow>
-        <ToggleField label={t.glassSettings} checked={settings.glass_settings}
-          onChange={glass_settings => void updateSettings({ glass_settings })} />
-      </PanelSectionRow>}
-      <PanelSectionRow>
-        <ToggleField label={t.pages} checked={settings.pages}
-          onChange={pages => void updateSettings({ pages })} />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField label={t.transitions} checked={settings.transitions}
-          onChange={transitions => void updateSettings({ transitions })} />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField label={t.toasts} checked={settings.toasts}
-          onChange={toasts => void updateSettings({ toasts })} />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField label={t.quickStart} checked={settings.quick_start}
-          onChange={quick_start => void updateSettings({ quick_start })} />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField label={t.quietFriends} checked={settings.quiet_friends}
-          onChange={quiet_friends => void updateSettings({ quiet_friends })} />
-      </PanelSectionRow>
+      <Fold id="look" title={t.look} folds={folds}>
+        <Switch label={t.menus} on={settings.menus} change={menus => void updateSettings({ menus })} />
+        {settings.menus && <Switch label={t.glassSettings} on={settings.glass_settings} change={glass_settings => void updateSettings({ glass_settings })} />}
+        <Switch label={t.pages} on={settings.pages} change={pages => void updateSettings({ pages })} />
+        <Switch label={t.transitions} on={settings.transitions} change={transitions => void updateSettings({ transitions })} />
+        <Switch label={t.toasts} on={settings.toasts} change={toasts => void updateSettings({ toasts })} />
+      </Fold>
+      <Fold id="bar" title={t.topBar} folds={folds}>
+        {TOP_ITEMS.map(item => <Switch key={item} label={label[item]} on={settings.top[item]} change={value => void updateSettings({ top: { [item]: value } })} />)}
+        {settings.top.battery && <Switch label={t.batteryPercent} on={settings.battery_percent} change={battery_percent => void updateSettings({ battery_percent })} />}
+        {settings.top.battery && settings.battery_percent &&
+          <Switch label={t.batteryInside} on={settings.battery_inside} change={battery_inside => void updateSettings({ battery_inside })} />}
+        <Switch label={t.autoContrast} on={settings.auto_contrast} change={auto_contrast => void updateSettings({ auto_contrast })} />
+      </Fold>
+      <Fold id="more" title={t.more} folds={folds}>
+        <Switch label={t.quickStart} on={settings.quick_start} change={quick_start => void updateSettings({ quick_start })} />
+        <Switch label={t.quietFriends} on={settings.quiet_friends} change={quiet_friends => void updateSettings({ quiet_friends })} />
+        <Switch label={t.safeMode} on={settings.safe_mode} change={safe_mode => void updateSettings({ safe_mode })} />
+      </Fold>
     </PanelSection>}
-    {settings.enabled && <MenuEntries />}
-    {settings.enabled && <PanelSection title={t.topBar}>
-      {TOP_ITEMS.map(item => <PanelSectionRow key={item}>
-        <ToggleField label={label[item]} checked={settings.top[item]}
-          onChange={value => void updateSettings({ top: { [item]: value } })} />
-      </PanelSectionRow>)}
-      {settings.top.battery && <PanelSectionRow>
-        <ToggleField label={t.batteryPercent} checked={settings.battery_percent}
-          onChange={battery_percent => void updateSettings({ battery_percent })} />
-      </PanelSectionRow>}
-      {settings.top.battery && settings.battery_percent && <PanelSectionRow>
-        <ToggleField label={t.batteryInside} checked={settings.battery_inside}
-          onChange={battery_inside => void updateSettings({ battery_inside })} />
-      </PanelSectionRow>}
-      <PanelSectionRow>
-        <ToggleField label={t.autoContrast} checked={settings.auto_contrast}
-          onChange={auto_contrast => void updateSettings({ auto_contrast })} />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField label={t.safeMode} checked={settings.safe_mode}
-          onChange={safe_mode => void updateSettings({ safe_mode })} />
-      </PanelSectionRow>
-    </PanelSection>}
+    {settings.enabled && <MenuEntries folds={folds} />}
   </>;
 }
 

@@ -215,7 +215,9 @@ export function pagesCss(): string {
     rule([pick(recent, "RecentGamesHeader")], h => `${h} { display: none !important; }`),
     // The button legend at the bottom is left out everywhere (the buttons work the same), which leaves
     // the room to the games.
-    rule([pick(footer, "BasicFooter")], f => `${f}${f} { display: none !important; }`),
+    rule([pick(footer, "BasicFooter")], f => `${f}${f} { display: none !important; }
+      /* An open screenshot kept that room too: it fills the screen instead (a name Steam writes as it is). */
+      .OpenedItemContainer { bottom: 0 !important; }`),
     rule([pick(recent, "RecentGamesInnerContainer"), pick(carousel, "BasicGameCarousel")], (inner, grid) => `${inner} { zoom: .85; }
       ${inner} ${grid} { height: 400px !important; }
       ${inner} .ReactVirtualized__Grid__innerScrollContainer { overflow: visible !important; max-height: none !important; transform: translateY(140px); }`),
